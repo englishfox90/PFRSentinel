@@ -62,6 +62,9 @@ def empty_record() -> dict:
                             'needed': int(DEFAULT_CONFIG[CONFIG_KEY]['baseline_min_samples']),
                             'bin': None, 'nights': 0},
         'target': None,
+        'hysteresis': {'bad_frames': int(DEFAULT_CONFIG[CONFIG_KEY]['bad_frames']),
+                       'good_frames': int(DEFAULT_CONFIG[CONFIG_KEY]['good_frames'])},
+        'recent_frames': [],
     }
 
 

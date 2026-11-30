@@ -206,7 +206,7 @@ public sealed class SentinelConditionsTarget
 /// here even when Sentinel omitted it; its members are null instead.
 /// </para>
 /// </remarks>
-public sealed class SentinelConditions
+public sealed partial class SentinelConditions
 {
     /// <summary>Whether imaging conditions are switched on in Sentinel.</summary>
     public bool Enabled { get; init; }
@@ -346,6 +346,9 @@ public sealed class SentinelConditions
                 // Absent reads as on: an older Sentinel that serves the route at all
                 // has the feature, and "off" would park every trigger on a guess.
                 Enabled = Bool(root, "enabled") ?? true,
+                RecentFrames = Frames(root),
+                BadFrames = FrameCount(root, "bad_frames"),
+                GoodFrames = FrameCount(root, "good_frames"),
                 UpdatedAtUtc = Time(root, "updated_at"),
                 AgeSeconds = Number(root, "age_s"),
                 Stale = Bool(root, "stale") ?? false,

@@ -54,7 +54,18 @@ Two more entries under the **PFR Sentinel** category let a sequence react to wha
 | **Sentinel: pause on bad conditions** | Trigger | Before each exposure, asks Sentinel whether the sky is good enough to image. If not, it waits — the sequence stays where it is — until the sky has stayed good for the **Settle (s)** time, then imaging carries on. |
 | **Sentinel: loop while conditions OK** | Loop condition | Keeps the container looping while the sky is good enough, and ends the loop once it is not, so the sequence moves on to whatever comes next. |
 
-**It only waits.** The trigger does not stop guiding or tracking, park the mount, close the roof or warm the camera. Use NINA's own instructions and your safety monitor for those. The mount keeps tracking during a pause. If a pause can last long, put NINA's **Restore Guiding** and **Center After Drift** triggers on the same container so guiding and framing are recovered when imaging resumes, and let PHD2's own star-lost handling deal with guiding through cloud.
+**By default it only waits.** The trigger does not park the mount, close the roof or warm the camera, ever. Use NINA's own instructions and your safety monitor for those. Unless you tick **Stop mount while paused**, it does not stop guiding or tracking either: the mount keeps tracking during a pause.
+
+**A long pause and the meridian.** While the trigger is waiting, nothing else in the sequence runs. NINA runs triggers between instructions, so its meridian flip cannot happen during a pause. A mount left tracking through a long pause carries on past the meridian until its own limit stops it, and when imaging resumes the exposures are taken on a mount that is not tracking. Restore Guiding and Center After Drift do not fix that: they do not switch tracking back on. If a pause can last longer than the time left before your flip, tick **Stop mount while paused**.
+
+**Stop mount while paused** (off by default; *new in the next release*). Once a pause has lasted 2 minutes, the trigger stops guiding and then stops tracking, so the mount cannot reach a limit however long the wait. Before imaging resumes it switches tracking back on, slews to the sequence's target and plate-solves and centres with your NINA plate-solve settings, then starts guiding again. The slew puts the mount on the correct side of the pier, so a flip that came due during the pause is taken care of. Details:
+
+- A pause shorter than 2 minutes leaves the mount alone, so a passing cloud costs no slew or plate solve.
+- If the plate solve fails (thin cloud can do that), the mount stays where the slew put it, tracking, and imaging carries on. NINA's **Center After Drift** trigger, if you use it, corrects the framing after the next exposure.
+- Outside a target container there are no target coordinates: the mount slews back to where it pointed before the pause, without a plate solve.
+- A mount that is parked, disconnected or already not tracking when the pause starts is left alone.
+- If something parks the mount during the pause (your safety monitor, you), it stays parked. The trigger fails with a message saying so and does not unpark.
+- With the box unticked, the trigger still checks the mount when a pause ends and warns in NINA's log and with a notification if it is not tracking.
 
 Both follow Sentinel's verdict, and both accept optional limits of your own. Leave a box empty (or enter 0) to not use it. A limit can only make the check stricter, never overrule Sentinel's "not OK".
 
@@ -72,6 +83,8 @@ Both follow Sentinel's verdict, and both accept optional limits of your own. Lea
 
 A limit whose measurement Sentinel does not have yet (no stars detected, no plate scale) is skipped, not treated as bad, and the item's status line says so.
 
+**One odd frame does not trip a limit** (*new in the next release*). Your limits follow the same two counts as Sentinel's own verdict: **Pause after** and **Resume after** on Sentinel's [Imaging Conditions](Imaging-Conditions#sensitivity) card (3 and 3 with Balanced). A limit pauses imaging once it has been crossed on that many frames in a row, and a pause it caused ends once the figure has been back inside it for the resume count. Until then the status line shows the count, for example "FWHM +33% against the night median, beyond your +30% limit (1 of 3 frames in a row before it pauses)". **Min Moon separation** is the exception: it is geometry, not a noisy measurement, and applies at once. This needs a Sentinel with the next release; an older one sends only its latest frame, and a limit then acts on that single frame as before.
+
 **Min Moon separation** is the only way a target near the Moon pauses a sequence: Sentinel shows the distance (see [Imaging Conditions](Imaging-Conditions#your-target-and-the-moon)) but never pauses for it. Bear in mind that the pause lasts until the target moves away, the sequence moves to another target, or the Moon sets. If Sentinel has no target from NINA or does not know where the Moon is, the limit is skipped and the status line says so.
 
 **While Sentinel is learning this sky.** Every rig learns its own clear-sky star count on its own installation, so a new install starts out learning. Until it has enough clear frames, **Min star ratio** and **Max cloud %** have nothing to compare against and are skipped; the status line says, for example, "Sentinel is learning this sky (12/30 clear frames); star ratio and cloud cover not used yet". **Star drop %** and **FWHM rise %** work from the first frames, because they compare the sky with itself.
@@ -83,8 +96,9 @@ The trigger has a few settings of its own:
 | Setting | Default | Description |
 |---------|---------|-------------|
 | **Settle (s)** | 60 | How long the sky must stay good, without a single bad check, before imaging resumes. 0–3600. |
-| **Max wait (min)** | 0 | The longest pause. 0 waits as long as it takes. A long pause also holds back everything after it in the sequence, so set a limit if your sequence ends with a park or warm-up. Up to 1440. |
-| **Fail on timeout** | off | When **Max wait** runs out: ticked, the trigger fails (NINA logs it and handles it like any other failed trigger); unticked, the sequence carries on with the next exposure. It is checked again before the exposure after that. |
+| **Max wait (min)** | 0 | The longest pause. 0, the default, waits as long as it takes: all night if the sky stays bad. Nothing else in the sequence runs during the wait, neither the instructions after it nor NINA's meridian flip, so read **A long pause and the meridian** above and either tick **Stop mount while paused** or set a limit shorter than the time to your flip. Also set a limit if your sequence ends with a park or warm-up that must not be held back. Up to 1440. |
+| **Fail on timeout** | off | When **Max wait** runs out: ticked, the trigger is marked failed, which NINA logs and reports to anything listening for failures (a Discord or failure-alert plugin, for example); unticked, it ends quietly. Either way NINA then runs the next exposure: a failed trigger does not stop a sequence. Conditions are checked again before the exposure after that. |
+| **Stop mount while paused** | off | See above. *New in the next release.* |
 | **Only before exposures** | on | Check only before an exposure, so a park, warm-up or **Stop Sentinel Capture** after the imaging is never held back by a pause. |
 
 Each entry shows Sentinel's current verdict in the sequencer, for example "Sentinel: Not OK: cloud cover is high (72%)", so you can see what it would do before you start. NINA's validation checks only the settings (for example a settle time as long as the maximum wait); Sentinel's own state is shown on that line instead, because NINA fails a trigger outright on a validation issue, and that would turn "pause when there is no verdict" into "carry on imaging".
@@ -323,7 +337,10 @@ The trigger's status line in the sequencer, and NINA's log (`PFR Sentinel: pause
 | "No verdict: Sentinel has not judged a frame recently …" | Sentinel's capture stopped or stalled. Check the panel's **Health** line and start capture. |
 | "No verdict: Sentinel is still gathering its first good frames" | Normal after Sentinel starts or after a gap in frames. A Sentinel running headless, with no frames reaching its imaging-conditions check, stays here and then turns stale — with **No verdict = bad** on, the trigger pauses rather than treating that as OK. |
 | "Not OK: the sky looks good again; Sentinel is waiting for a few good frames in a row" | Normal: Sentinel only says OK again after several good frames in a row. The trigger's **Settle (s)** time starts after that. |
-| "OK to image. latest frame: …" | The latest frame was bad, but Sentinel waits for a few bad frames in a row before saying "not OK", so imaging continues. Your own limits still apply to that frame's figures. |
+| "OK to image. latest frame: …" | The latest frame was bad, but Sentinel waits for a few bad frames in a row before saying "not OK", so imaging continues. Your own limits wait for the same number of frames. |
+| "… (1 of 3 frames in a row before it pauses)" | One of your limits was crossed on the latest frame. It pauses imaging only if that repeats for Sentinel's **Pause after** number of frames. |
+| "… is back inside your limit (2 of 3 frames in a row before resuming)" | A pause caused by one of your limits is ending: the figure has to stay inside the limit for Sentinel's **Resume after** number of frames. |
+| Stars trail and plate solves fail after a pause | The mount stopped tracking during the pause, most often at its meridian limit. NINA's log says "Telescope is not tracking". Tick **Stop mount while paused**. |
 | "Not OK: …" | The sky is bad by Sentinel's rules or yours; the rest of the line names which. Loosen your limits on the item, or Sentinel's own on its [Imaging Conditions](Imaging-Conditions) settings. |
 | Pauses more or less often than you'd like | Pick a different **Sensitivity** (Relaxed / Balanced / Strict) on Sentinel's [Imaging Conditions](Imaging-Conditions#sensitivity) card, or adjust the numbers under **Advanced**. |
 | Not sure NINA is asking at all | On Sentinel's Live Monitoring page, the conditions panel (click the **IMAGING** tile) shows "NINA last checked … ago", or "NINA hasn't checked in yet". It turns amber when NINA's request was refused. *New in the next release.* |

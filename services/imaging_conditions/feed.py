@@ -32,6 +32,7 @@ from .conditions_history import ConditionsHistory, get_conditions_history
 from .conditions_store import ConditionsStore, STALE, WARMING_UP, get_conditions_store
 from .frame_signals import read_frame_signals
 from .plate_scale import PlateScale
+from .recent_frames import RecentFrames
 from .session_state import SessionState
 from .settings import auto_stale_after_s, read_settings
 from .moon_bins import MoonAltitudeBand, moon_bin
@@ -106,6 +107,7 @@ class ImagingConditionsFeed:
         self._counts = deque(maxlen=_HISTORY_MAX)
         self._fwhm = deque(maxlen=_FWHM_HISTORY_MAX)
         self._intervals = deque(maxlen=_INTERVALS_MAX)
+        self._recent = RecentFrames()
         self._last_mono: Optional[float] = None
         self._night: Optional[str] = None
         self._session = session_state
@@ -157,6 +159,7 @@ class ImagingConditionsFeed:
                                 "starting over")
                 self._verdict.reset(now)
                 self._counts.clear()
+                self._recent.clear()
             else:
                 self._intervals.append(gap)
                 stale_after = self.stale_after_s(settings)
@@ -204,6 +207,11 @@ class ImagingConditionsFeed:
         # Reported only: fwhm_high is still judged against tonight's median.
         record['fwhm']['reference_px'] = _round(fwhm_reference[0], 2)
         record['fwhm']['reference_nights'] = fwhm_reference[1]
+        self._recent.add(record, now)
+        record['hysteresis'] = {'bad_frames': settings.bad_frames,
+                                'good_frames': settings.good_frames}
+        record['recent_frames'] = self._recent.payload(
+            max(settings.bad_frames, settings.good_frames))
         store.publish(record, updated_at=now, stale_after_s=stale_after)
         self.history.record(record, at=now, stale_after_s=gap_limit)
         if self._session is not None:
@@ -324,6 +332,7 @@ class ImagingConditionsFeed:
             self._counts.clear()
             self._fwhm.clear()
             self._intervals.clear()
+            self._recent.clear()
             self._moon_band.reset()
             self._last_mono = None
 

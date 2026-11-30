@@ -160,6 +160,29 @@ CONDITIONS_FIELDS = [
                     "duration_s": dict(_NUM, description="How long the state lasted; "
                                                          "null while it still holds."),
                 }}}),
+    ("hysteresis", _obj({
+        "bad_frames": {"type": "integer", "description":
+                       "Bad frames in a row before imaging_ok turns false."},
+        "good_frames": {"type": "integer", "description":
+                        "Good frames in a row before it turns true again."},
+    }, "The frame counts behind imaging_ok. A client with limits of its own should "
+       "require the same runs on recent_frames, so one odd frame does not pause it.")),
+    ("recent_frames", {"type": "array", "description":
+                       "Measurements of the last max(bad_frames, good_frames) judged "
+                       "frames, oldest first; the last one is the frame this answer "
+                       "describes. Starts empty, and again after a gap longer than "
+                       "stale_after_s.",
+                       "items": {"type": "object", "properties": {
+                           "at": {"type": "string", "format": "date-time",
+                                  "description": "UTC time the frame was judged."},
+                           "roof_state": dict(_STR, description="As roof.state."),
+                           "cloud_cover_pct": dict(_NUM, description="As cloud_cover_pct."),
+                           "star_ratio": dict(_NUM, description="As stars.ratio."),
+                           "star_change_pct": dict(_NUM, description="As stars.change_pct."),
+                           "fwhm_px": dict(_NUM, description="As fwhm.px."),
+                           "fwhm_arcsec": dict(_NUM, description="As fwhm.arcsec."),
+                           "fwhm_change_pct": dict(_NUM, description="As fwhm.change_pct."),
+                       }}}),
 ]
 
 CONTRACT_KEYS = [name for name, _ in CONDITIONS_FIELDS]

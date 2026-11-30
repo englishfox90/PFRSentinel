@@ -15,7 +15,8 @@ guide in `docs/wiki/NINA-Integration.md`):
 
 Pure logic with no NINA dependency, written to be unit-testable from a console
 harness: `Client/SentinelConditions.cs` (tolerant `/conditions` parser),
-`SentinelSequenceItems/SentinelConditionsEvaluator.cs` (verdict + limits),
+`SentinelSequenceItems/SentinelConditionsEvaluator.cs` (verdict) and
+`SentinelConditionsLimits.cs` (the operator's limits over Sentinel's run of frames),
 `SentinelConditionsText.cs` (reason codes in plain words), `SentinelConditionsWait.cs`
 (settle / max-wait clock) and `SentinelConditionsSource.cs` (shared throttled cache).
 

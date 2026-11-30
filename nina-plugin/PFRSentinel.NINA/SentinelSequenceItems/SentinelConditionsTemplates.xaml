@@ -188,14 +188,20 @@
                                 VerticalAlignment="Center"
                                 Text="{Binding MaxWaitMinutes}"
                                 TextAlignment="Right"
-                                ToolTip="Longest pause. 0 waits as long as it takes; a long wait also holds back the instructions after it." />
+                                ToolTip="Longest pause. 0 (the default) waits as long as it takes, all night if need be. While this waits, nothing else in the sequence runs: not the instructions after it, and not NINA's meridian flip. A mount left tracking through a long wait reaches its limit, so tick 'Stop mount while paused' for long waits." />
                         </StackPanel>
                         <CheckBox
                             Margin="0,2,12,2"
                             VerticalAlignment="Center"
                             Content="Fail on timeout"
                             IsChecked="{Binding FailOnTimeout}"
-                            ToolTip="When the maximum wait runs out: ticked fails the trigger, unticked carries on with the sequence." />
+                            ToolTip="When the maximum wait runs out: ticked marks the trigger failed (NINA reports the failure, then still runs the next instruction), unticked carries on quietly." />
+                        <CheckBox
+                            Margin="0,2,12,2"
+                            VerticalAlignment="Center"
+                            Content="Stop mount while paused"
+                            IsChecked="{Binding ManageMount}"
+                            ToolTip="Off: the trigger only waits and the mount keeps tracking. On: once a pause has lasted 2 minutes, guiding and tracking are stopped; before imaging resumes the mount slews back to the target, plate-solves and centres, and guiding starts again. It never parks or unparks." />
                     </WrapPanel>
                     <TextBlock
                         Margin="0,3,0,0"
