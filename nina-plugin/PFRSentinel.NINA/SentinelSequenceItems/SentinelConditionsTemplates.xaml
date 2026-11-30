@@ -76,6 +76,11 @@
         <PathGeometry Figures="M 600,770 L 670,700 L 730,760 L 880,610 L 950,680 L 730,900 Z" />
     </GeometryGroup>
 
+    <!--
+        Every switch has its own TextBlock label. NINA's theme draws a CheckBox as an
+        ON / OFF toggle and does not show its Content, so a CheckBox labelled only by
+        Content appears in the sequencer as an anonymous switch.
+    -->
     <!--  Detail views. DataType must be the item type.  -->
     <DataTemplate DataType="{x:Type local:SentinelConditionsTrigger}">
         <nina:SequenceBlockView>
@@ -152,24 +157,27 @@
                                 TextAlignment="Right"
                                 ToolTip="Smallest distance between the target and the Moon, in degrees, while the Moon is up. Needs the target push and a site set in Sentinel. Empty = not used." />
                         </StackPanel>
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="Require roof Open"
-                            IsChecked="{Binding RequireRoofOpen}"
-                            ToolTip="Treat anything but a roof reading Open as bad, whatever Sentinel's own roof setting." />
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="No verdict = bad"
-                            IsChecked="{Binding TreatNoVerdictAsBad}"
-                            ToolTip="When Sentinel is unreachable, rejects the token, is stale or has conditions switched off: on treats that as bad, off carries on imaging. A Sentinel that has not judged a frame yet never counts as bad." />
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="Only before exposures"
-                            IsChecked="{Binding OnlyBeforeExposures}"
-                            ToolTip="Check only before an exposure, so a park or warm-up after the imaging is never held back." />
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="Treat anything but a roof reading Open as bad, whatever Sentinel's own roof setting.">
+                            <TextBlock VerticalAlignment="Center" Text="Require roof Open" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding RequireRoofOpen}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="When Sentinel is unreachable, rejects the token, is stale or has conditions switched off: on treats that as bad, off carries on imaging. A Sentinel that has not judged a frame yet never counts as bad.">
+                            <TextBlock VerticalAlignment="Center" Text="No verdict = bad" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding TreatNoVerdictAsBad}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="Check only before an exposure, so a park or warm-up after the imaging is never held back.">
+                            <TextBlock VerticalAlignment="Center" Text="Only before exposures" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding OnlyBeforeExposures}" />
+                        </StackPanel>
                         <StackPanel Margin="0,2,12,2" Orientation="Horizontal">
                             <TextBlock VerticalAlignment="Center" Text="Settle (s)" />
                             <TextBox
@@ -190,18 +198,20 @@
                                 TextAlignment="Right"
                                 ToolTip="Longest pause. 0 (the default) waits as long as it takes, all night if need be. While this waits, nothing else in the sequence runs: not the instructions after it, and not NINA's meridian flip. A mount left tracking through a long wait reaches its limit, so tick 'Stop mount while paused' for long waits." />
                         </StackPanel>
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="Fail on timeout"
-                            IsChecked="{Binding FailOnTimeout}"
-                            ToolTip="When the maximum wait runs out: ticked marks the trigger failed (NINA reports the failure, then still runs the next instruction), unticked carries on quietly." />
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="Stop mount while paused"
-                            IsChecked="{Binding ManageMount}"
-                            ToolTip="Off: the trigger only waits and the mount keeps tracking. On: once a pause has lasted 2 minutes, guiding and tracking are stopped; before imaging resumes the mount slews back to the target, plate-solves and centres, and guiding starts again. It never parks or unparks." />
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="When the maximum wait runs out: ticked marks the trigger failed (NINA reports the failure, then still runs the next instruction), unticked carries on quietly.">
+                            <TextBlock VerticalAlignment="Center" Text="Fail on timeout" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding FailOnTimeout}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="Off: the trigger only waits and the mount keeps tracking. On: once a pause has lasted 2 minutes, guiding and tracking are stopped; before imaging resumes the mount slews back to the target, plate-solves and centres, and guiding starts again. It never parks or unparks.">
+                            <TextBlock VerticalAlignment="Center" Text="Stop mount while paused" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding ManageMount}" />
+                        </StackPanel>
                     </WrapPanel>
                     <TextBlock
                         Margin="0,3,0,0"
@@ -288,18 +298,20 @@
                                 TextAlignment="Right"
                                 ToolTip="Smallest distance between the target and the Moon, in degrees, while the Moon is up. Needs the target push and a site set in Sentinel. Empty = not used." />
                         </StackPanel>
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="Require roof Open"
-                            IsChecked="{Binding RequireRoofOpen}"
-                            ToolTip="Treat anything but a roof reading Open as bad, whatever Sentinel's own roof setting." />
-                        <CheckBox
-                            Margin="0,2,12,2"
-                            VerticalAlignment="Center"
-                            Content="No verdict = bad"
-                            IsChecked="{Binding TreatNoVerdictAsBad}"
-                            ToolTip="When Sentinel is unreachable, rejects the token, is stale or has conditions switched off: on treats that as bad, off carries on imaging. A Sentinel that has not judged a frame yet never counts as bad." />
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="Treat anything but a roof reading Open as bad, whatever Sentinel's own roof setting.">
+                            <TextBlock VerticalAlignment="Center" Text="Require roof Open" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding RequireRoofOpen}" />
+                        </StackPanel>
+                        <StackPanel Margin="0,2,12,2" Orientation="Horizontal" ToolTip="When Sentinel is unreachable, rejects the token, is stale or has conditions switched off: on treats that as bad, off carries on imaging. A Sentinel that has not judged a frame yet never counts as bad.">
+                            <TextBlock VerticalAlignment="Center" Text="No verdict = bad" />
+                            <CheckBox
+                                Margin="5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding TreatNoVerdictAsBad}" />
+                        </StackPanel>
                     </WrapPanel>
                     <TextBlock
                         Margin="0,3,0,0"

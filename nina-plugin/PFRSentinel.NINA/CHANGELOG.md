@@ -30,6 +30,9 @@
   It is not the percentage Sentinel's overlay prints beside the class, which is
   the classifier's confidence. A roof that reads Open below Sentinel's confidence
   floor reads "reads Open, but only 62% sure".
+- The switches on the trigger, the loop condition and the options page now show
+  their names. They were drawn as bare ON / OFF toggles, with the name only in
+  the tooltip.
 - Loop condition **Sentinel: loop while conditions OK**: loops a container while
   the sky stays good, ends it once it is not.
 - Both follow Sentinel's `imaging_ok` and take optional limits of their own: min

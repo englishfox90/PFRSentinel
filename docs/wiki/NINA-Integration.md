@@ -109,6 +109,21 @@ Each entry shows Sentinel's current verdict in the sequencer, for example "Senti
 
 How often it asks: all the entries in a sequence and the panel share one copy of Sentinel's answer, refreshed at most every 5 seconds, so adding the trigger to many containers does not add load. Between exposures the check uses an answer at most 15 seconds old, waiting up to 10 seconds for a fresh one when an exposure has taken longer than that. While paused it checks every 5 seconds. The loop condition, like NINA's own loop conditions, is checked between exposures and does not cut one short.
 
+#### Recommended starting settings
+
+For a first night with the trigger:
+
+| Setting | Use | Why |
+|---------|-----|-----|
+| The limit boxes (**Min star ratio** to **Min Moon separation**) | empty | Sentinel's own verdict then decides. Tune it with **Sensitivity** in Sentinel, and add a limit here only for a sequence that should be stricter. |
+| **Stop mount while paused** | on | A long pause can then never run the mount into its meridian limit, and the mount is back on the target before imaging resumes. |
+| **No verdict = bad** | on | No answer from Sentinel is not a yes. |
+| **Only before exposures** | on | A park or warm-up at the end of the night is never held back. |
+| **Settle (s)** | 60 | |
+| **Max wait (min)** | 0, or a limit if the sequence must move on | With the mount stopped, an unlimited wait is safe. |
+
+Watch a night or two of Sentinel's **IMAGING** tile and conditions panel first: if it pauses when you would have, and not otherwise, the trigger will do the same.
+
 #### Example sequence
 
 Put the trigger on the target's container, so it guards every exposure of that target:
