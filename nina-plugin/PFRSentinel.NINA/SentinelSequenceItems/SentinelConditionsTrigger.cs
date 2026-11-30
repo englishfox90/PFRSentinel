@@ -2,12 +2,16 @@
 using Newtonsoft.Json;
 using NINA.Core.Model;
 using NINA.Core.Utility;
+using NINA.Core.Utility.Notification;
+using NINA.Equipment.Interfaces;
+using NINA.Equipment.Interfaces.Mediator;
 using NINA.Profile.Interfaces;
 using NINA.Sequencer.Container;
 using NINA.Sequencer.Interfaces;
 using NINA.Sequencer.SequenceItem;
 using NINA.Sequencer.Trigger;
 using NINA.Sequencer.Validations;
+using NINA.WPF.Base.Interfaces.Mediator;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.Composition;
@@ -29,9 +33,14 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
     /// own pairs are named - so neither name will need to change if either grows.
     /// </para>
     /// <para>
-    /// It only waits. It does not stop guiding or tracking, park, close or warm anything:
-    /// those belong to NINA's own instructions and to the observatory's safety chain, and
-    /// a plugin that moved hardware on a camera's opinion of the sky would be a hazard.
+    /// By default it only waits. It does not stop guiding or tracking, park, close or warm
+    /// anything: those belong to NINA's own instructions and to the observatory's safety
+    /// chain. A wait is not free, though: NINA runs triggers between instructions, so its
+    /// meridian-flip trigger cannot run while this one is waiting, and a mount left
+    /// tracking through a long pause reaches its limit. <see cref="ManageMount"/> is the
+    /// opt-in answer (<see cref="SentinelMountPause"/>): stop guiding and tracking once a
+    /// pause has lasted <see cref="SentinelConditionsSettings.MountHoldAfter"/>, and slew
+    /// back, centre and guide again before imaging resumes. It never parks or unparks.
     /// </para>
     /// <para>
     /// <b>Validation issues cover this item's settings only.</b> NINA's
@@ -42,7 +51,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
     /// </para>
     /// </remarks>
     [ExportMetadata("Name", "Sentinel: pause on bad conditions")]
-    [ExportMetadata("Description", "Before each exposure, asks PFR Sentinel whether the sky is good enough to image. If not, waits until it has been good again for the settle time. Only waits: it does not stop guiding, park or close anything.")]
+    [ExportMetadata("Description", "Before each exposure, asks PFR Sentinel whether the sky is good enough to image. If not, waits until it has been good again for the settle time. It only waits unless 'Stop mount while paused' is ticked; it never parks or closes anything.")]
     [ExportMetadata("Icon", "PFRSentinel_PauseSVG")]
     [ExportMetadata("Category", "PFR Sentinel")]
     [Export(typeof(ISequenceTrigger))]
@@ -51,6 +60,13 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
 
         private readonly IProfileService? profileService;
         private readonly IPluginOptionsAccessor? options;
+        private readonly ITelescopeMediator? telescopeMediator;
+        private readonly IGuiderMediator? guiderMediator;
+        private readonly IImagingMediator? imagingMediator;
+        private readonly IFilterWheelMediator? filterWheelMediator;
+        private readonly IDomeMediator? domeMediator;
+        private readonly IDomeFollower? domeFollower;
+        private readonly SentinelMountPause? mount;
 
         private IList<string> issues = new List<string>();
         private string conditionsSummary = "Sentinel: waiting for the first answer";
@@ -67,16 +83,44 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         private int settleSeconds = SentinelConditionsSettings.DefaultSettleSeconds;
         private int maxWaitMinutes;
         private bool failOnTimeout;
+        private bool manageMount;
+        private volatile bool waiting;
 
         /// <summary>Constructed by MEF for the trigger factory.</summary>
         [ImportingConstructor]
-        public SentinelConditionsTrigger(IProfileService profileService) {
+        public SentinelConditionsTrigger(
+            IProfileService profileService,
+            ITelescopeMediator telescopeMediator,
+            IGuiderMediator guiderMediator,
+            IImagingMediator imagingMediator,
+            IFilterWheelMediator filterWheelMediator,
+            IDomeMediator domeMediator,
+            IDomeFollower domeFollower) {
+
             this.profileService = profileService;
+            this.telescopeMediator = telescopeMediator;
+            this.guiderMediator = guiderMediator;
+            this.imagingMediator = imagingMediator;
+            this.filterWheelMediator = filterWheelMediator;
+            this.domeMediator = domeMediator;
+            this.domeFollower = domeFollower;
             options = profileService is null ? null : SentinelPluginOptions.Accessor(profileService);
+
+            // All or nothing: Centre needs every one of them, and a trigger built without
+            // them (a test, a NINA that could not supply one) still waits.
+            if (profileService is not null && telescopeMediator is not null && guiderMediator is not null &&
+                imagingMediator is not null && filterWheelMediator is not null && domeMediator is not null &&
+                domeFollower is not null) {
+                mount = new SentinelMountPause(
+                    profileService, telescopeMediator, guiderMediator, imagingMediator,
+                    filterWheelMediator, domeMediator, domeFollower);
+            }
         }
 
         /// <summary>Copy constructor backing <see cref="Clone"/>.</summary>
-        public SentinelConditionsTrigger(SentinelConditionsTrigger copyMe) : this(copyMe.profileService!) {
+        public SentinelConditionsTrigger(SentinelConditionsTrigger copyMe) : this(
+            copyMe.profileService!, copyMe.telescopeMediator!, copyMe.guiderMediator!, copyMe.imagingMediator!,
+            copyMe.filterWheelMediator!, copyMe.domeMediator!, copyMe.domeFollower!) {
             CopyMetaData(copyMe);
         }
 
@@ -178,6 +222,17 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
             set { failOnTimeout = value; RaisePropertyChanged(nameof(FailOnTimeout)); }
         }
 
+        /// <summary>
+        /// Stop guiding and tracking during a long pause, and slew back to the target, centre
+        /// and guide again before imaging resumes. Off by default: the trigger then only
+        /// waits, and the mount keeps tracking towards its meridian limit.
+        /// </summary>
+        [JsonProperty]
+        public bool ManageMount {
+            get => manageMount;
+            set { manageMount = value; RaisePropertyChanged(nameof(ManageMount)); }
+        }
+
         /// <summary>Sentinel's current verdict, in words, for the sequencer view. Not saved.</summary>
         public string ConditionsSummary {
             get => conditionsSummary;
@@ -203,7 +258,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         /// <summary>Reads only the cached verdict; never makes or waits for a request.</summary>
         public bool Validate() {
             ApplyOverride();
-            Show(Evaluate(SentinelConditionsSource.Instance.GetCached(), DateTime.UtcNow));
+            Show(Evaluate(SentinelConditionsSource.Instance.GetCached(), DateTime.UtcNow, waiting));
 
             var found = new List<string>();
             if (MaxWaitMinutes > 0 && SettleSeconds >= MaxWaitMinutes * 60) {
@@ -232,7 +287,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                     SentinelConditionsSettings.CheckWaitBudget,
                     mayBlock: !SentinelConditionsSettings.OnUiThread());
 
-                SentinelConditionsVerdict verdict = Evaluate(reading, DateTime.UtcNow);
+                SentinelConditionsVerdict verdict = Evaluate(reading, DateTime.UtcNow, paused: false);
                 Show(verdict);
 
                 bool pause = !verdict.AllowsImaging(TreatNoVerdictAsBad);
@@ -248,7 +303,12 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         }
 
         /// <summary>Waits until conditions have been good for the settle time, the maximum wait runs out, or the sequence is stopped.</summary>
-        /// <exception cref="SequenceEntityFailedException">The maximum wait ran out and <see cref="FailOnTimeout"/> is set.</exception>
+        /// <exception cref="SequenceEntityFailedException">
+        /// The maximum wait ran out and <see cref="FailOnTimeout"/> is set, or the mount could
+        /// not be put back on the target. NINA then marks the trigger failed and raises its
+        /// failure event - and still runs the next instruction, so failing does not hold an
+        /// exposure back.
+        /// </exception>
         public override async Task Execute(ISequenceContainer context, IProgress<ApplicationStatus> progress, CancellationToken token) {
             DateTime started = DateTime.UtcNow;
             var wait = new SentinelConditionsWait(
@@ -256,50 +316,70 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                 TimeSpan.FromSeconds(SettleSeconds),
                 MaxWaitMinutes > 0 ? TimeSpan.FromMinutes(MaxWaitMinutes) : null);
             string logged = string.Empty;
+            SentinelMountHold? hold = null;
+            bool holdTried = false;
 
-            while (true) {
-                token.ThrowIfCancellationRequested();
-                ApplyOverride();
+            waiting = true;
+            try {
+                while (true) {
+                    token.ThrowIfCancellationRequested();
+                    ApplyOverride();
 
-                SentinelConditionsReading reading = await SentinelConditionsSource.Instance
-                    .RefreshAsync(token).ConfigureAwait(false);
-                DateTime now = DateTime.UtcNow;
-                SentinelConditionsVerdict verdict = Evaluate(reading, now);
-                Show(verdict);
+                    SentinelConditionsReading reading = await SentinelConditionsSource.Instance
+                        .RefreshAsync(token).ConfigureAwait(false);
+                    DateTime now = DateTime.UtcNow;
+                    SentinelConditionsVerdict verdict = Evaluate(reading, now, paused: true);
+                    Show(verdict);
 
-                SentinelWaitDecision decision = wait.Step(now, verdict.AllowsImaging(TreatNoVerdictAsBad));
-                string elapsed = Clock(wait.Elapsed(now));
+                    SentinelWaitDecision decision = wait.Step(now, verdict.AllowsImaging(TreatNoVerdictAsBad));
+                    string elapsed = Clock(wait.Elapsed(now));
 
-                if (decision == SentinelWaitDecision.Resume) {
-                    string resumed = $"PFR Sentinel: conditions OK again after {elapsed}, resuming. {verdict.Summary}";
-                    Logger.Info(resumed);
-                    progress?.Report(new ApplicationStatus { Status = resumed });
-                    return;
-                }
-
-                if (decision == SentinelWaitDecision.TimedOut) {
-                    string timedOut = $"PFR Sentinel: conditions still not OK after the {MaxWaitMinutes} min maximum wait - {verdict.Summary}";
-                    if (FailOnTimeout) {
-                        Logger.Error(timedOut);
-                        throw new SequenceEntityFailedException(timedOut);
+                    if (decision == SentinelWaitDecision.Resume) {
+                        string resumed = $"PFR Sentinel: conditions OK again after {elapsed}, resuming. {verdict.Summary}";
+                        Logger.Info(resumed);
+                        progress?.Report(new ApplicationStatus { Status = resumed });
+                        await ReadyMountAsync(hold, context, progress, token).ConfigureAwait(false);
+                        return;
                     }
 
-                    Logger.Warning(timedOut + " Continuing the sequence.");
-                    progress?.Report(new ApplicationStatus { Status = timedOut + " Continuing." });
-                    return;
+                    if (decision == SentinelWaitDecision.TimedOut) {
+                        string timedOut = $"PFR Sentinel: conditions still not OK after the {MaxWaitMinutes} min maximum wait - {verdict.Summary}";
+
+                        // NINA runs the next exposure whether this trigger returns or fails,
+                        // so the mount is put back either way.
+                        if (FailOnTimeout) {
+                            Logger.Error(timedOut);
+                            await ReadyMountAsync(hold, context, progress, token).ConfigureAwait(false);
+                            throw new SequenceEntityFailedException(timedOut);
+                        }
+
+                        Logger.Warning(timedOut + " Continuing the sequence.");
+                        progress?.Report(new ApplicationStatus { Status = timedOut + " Continuing." });
+                        await ReadyMountAsync(hold, context, progress, token).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (verdict.Summary != logged) {
+                        Logger.Info($"PFR Sentinel: paused ({elapsed}) - {verdict.Summary}");
+                        logged = verdict.Summary;
+                    }
+
+                    // Not during the settle countdown: the sky is OK and imaging is about to resume.
+                    if (ManageMount && !holdTried && mount is not null && wait.GoodSinceUtc is null &&
+                        wait.Elapsed(now) >= SentinelConditionsSettings.MountHoldAfter) {
+                        holdTried = true;
+                        hold = await HoldMountAsync(token).ConfigureAwait(false);
+                    }
+
+                    string status = wait.SettleRemaining(now) is TimeSpan left
+                        ? $"PFR Sentinel: conditions OK, resuming in {Clock(left)} if they hold (paused {elapsed})"
+                        : $"Paused by PFR Sentinel ({elapsed}{(hold?.StoppedTracking == true ? ", mount stopped" : string.Empty)}): {verdict.Summary}";
+                    progress?.Report(new ApplicationStatus { Status = status });
+
+                    await Task.Delay(SentinelConditionsSettings.PollInterval, token).ConfigureAwait(false);
                 }
-
-                if (verdict.Summary != logged) {
-                    Logger.Info($"PFR Sentinel: paused ({elapsed}) - {verdict.Summary}");
-                    logged = verdict.Summary;
-                }
-
-                string status = wait.SettleRemaining(now) is TimeSpan left
-                    ? $"PFR Sentinel: conditions OK, resuming in {Clock(left)} if they hold (paused {elapsed})"
-                    : $"Paused by PFR Sentinel ({elapsed}): {verdict.Summary}";
-                progress?.Report(new ApplicationStatus { Status = status });
-
-                await Task.Delay(SentinelConditionsSettings.PollInterval, token).ConfigureAwait(false);
+            } finally {
+                waiting = false;
             }
         }
 
@@ -319,6 +399,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                 SettleSeconds = SettleSeconds,
                 MaxWaitMinutes = MaxWaitMinutes,
                 FailOnTimeout = FailOnTimeout,
+                ManageMount = ManageMount,
             };
         }
 
@@ -326,7 +407,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         public override string ToString() =>
             $"Category: {Category}, Item: {nameof(SentinelConditionsTrigger)}, {Thresholds().Describe()}, " +
             $"TreatNoVerdictAsBad: {TreatNoVerdictAsBad}, OnlyBeforeExposures: {OnlyBeforeExposures}, " +
-            $"SettleSeconds: {SettleSeconds}, MaxWaitMinutes: {MaxWaitMinutes}, FailOnTimeout: {FailOnTimeout}";
+            $"SettleSeconds: {SettleSeconds}, MaxWaitMinutes: {MaxWaitMinutes}, FailOnTimeout: {FailOnTimeout}, ManageMount: {ManageMount}";
 
         private SentinelConditionsThresholds Thresholds() => new() {
             MinStarRatio = MinStarRatio,
@@ -339,8 +420,48 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
             RequireRoofOpen = RequireRoofOpen,
         };
 
-        private SentinelConditionsVerdict Evaluate(SentinelConditionsReading reading, DateTime nowUtc) =>
-            SentinelConditionsEvaluator.Evaluate(reading, Thresholds(), nowUtc);
+        private SentinelConditionsVerdict Evaluate(SentinelConditionsReading reading, DateTime nowUtc, bool paused) =>
+            SentinelConditionsEvaluator.Evaluate(reading, Thresholds(), nowUtc, paused);
+
+        private async Task<SentinelMountHold?> HoldMountAsync(CancellationToken token) {
+            try {
+                return await mount!.HoldAsync(token).ConfigureAwait(false);
+            } catch (OperationCanceledException) {
+                throw;
+            } catch (Exception ex) {
+                // A mount that cannot be stopped is no reason to stop waiting.
+                Logger.Error($"PFR Sentinel: could not stop the mount for the pause ({ex.GetType().Name}: {ex.Message}).");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Before the exposure: undo what the pause did to the mount, or - when it did
+        /// nothing - say so loudly if the mount is not tracking.
+        /// </summary>
+        private async Task ReadyMountAsync(SentinelMountHold? hold, ISequenceContainer? context, IProgress<ApplicationStatus>? progress, CancellationToken token) {
+            if (mount is null) {
+                return;
+            }
+
+            if (hold is not null) {
+                progress?.Report(new ApplicationStatus { Status = "PFR Sentinel: putting the mount back on the target" });
+                await mount.RestoreAsync(hold, context, progress, token).ConfigureAwait(false);
+                return;
+            }
+
+            if (mount.IsStoppedUnparked()) {
+                string warning = ManageMount
+                    ? "PFR Sentinel: the mount is not tracking after the pause, and this pause did not stop it. The next exposure will trail."
+                    : "PFR Sentinel: the mount stopped tracking during the pause (most often its meridian limit). The next exposure will trail. Tick 'Stop mount while paused' on the trigger to have the mount stopped and re-centred around a pause.";
+                Logger.Warning(warning);
+                try {
+                    Notification.ShowWarning(warning);
+                } catch (Exception) {
+                    // A toast is a courtesy; the log line above is the record.
+                }
+            }
+        }
 
         private void Show(SentinelConditionsVerdict verdict) => ConditionsSummary = "Sentinel: " + verdict.Summary;
 

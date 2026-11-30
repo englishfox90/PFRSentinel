@@ -2,7 +2,7 @@
 
 > **New in the next release** — not available in version 3.8.0 or earlier.
 
-PFR Sentinel judges every frame it processes and decides whether the sky is good enough to image through. The NINA plugin reads that verdict so a sequence can pause when cloud rolls in and carry on when it clears. Sentinel does the judging. In NINA you only choose what to do with the answer.
+PFR Sentinel judges every frame it processes and decides whether the sky is good enough to image through. The NINA plugin reads that verdict so a sequence can pause when cloud rolls in and carry on when it clears. Sentinel does the judging. In NINA you choose what to do with the answer, and can add stricter limits of your own for a particular sequence; see [NINA Integration](NINA-Integration#pausing-on-bad-conditions).
 
 The verdict is worked out from readings Sentinel already takes on each frame, so it costs no extra image processing:
 
@@ -75,6 +75,8 @@ A frame teaches it only when it is certain the sky is clear: the roof reads Open
 
 What it keeps is a history of **clear nights**, not of single frames. Each night with enough clear frames (30 by default) adds one entry per Moon phase: that night's typical star count. Sentinel keeps the newest 60 such nights per Moon phase. Only a newer clear night pushes an old one out, never the calendar, so a month of bad weather or a closed roof loses nothing. A night runs from local noon to the next local noon, like the nights in the image library, so it is never split at midnight.
 
+Whether the Moon is up, and how high, is worked out for the moment of each frame.
+
 Your clear-sky figure is taken from the **better** of those nights (the 75th percentile of the nights' counts, not their average). A hazy night that the sky classifier still called Clear therefore barely moves it, and the figure gets steadier as nights add up. Tonight counts too, as soon as it has enough clear frames, so on the very first night the figure is simply tonight's typical count. Once it is ready, the conditions panel shows how many nights it rests on, for example **star count 315 from 12 clear nights**.
 
 The same clear nights also record how sharp the stars were. From them Sentinel works out the star width (FWHM) of your sharper nights, and shows it next to tonight's reading ("your sharp nights 2.6 px"). This figure is for your information only: it never pauses imaging. The **Stars soft** check still compares each frame with the rest of tonight.
@@ -83,6 +85,7 @@ Until one night has enough clear frames for the current Moon phase, the conditio
 
 - no star-count comparison is made, so a low count alone never pauses imaging
 - the cloud cover is a rough figure taken from the ML sky class, and is marked as such: Clear reads 5 %, Partly Cloudy 60 % and Overcast 95 % (the sky model has only these three classes). So with the Balanced 50 % cloud limit, Partly Cloudy pauses imaging; with Relaxed (70 %) it does not
+- that figure is not the percentage shown next to the sky class on the overlay or the status strip. "Partly Cloudy (95%)" means the classifier is 95 % sure the sky is partly cloudy; it says nothing about how much of the sky is covered. The NINA plugin marks the rough figure as such ("about 60%, a rough figure for sky class Partly Cloudy; no star baseline yet")
 - the other checks (roof, sun, sky class, a sudden drop in stars, sharpness) still apply
 
 The learned nights start over by themselves when you change the camera, the frame size or the lens (a new all-sky calibration with a noticeably different scale). Use **Reset baseline** on the card after anything else that changes how many stars the camera sees, such as a new exposure or gain regime, or moving the camera.
@@ -100,13 +103,15 @@ A frame counts as **bad** when any of these is true:
 | Cloud cover high | Estimated cloud cover is above your cloud limit (50 % with Balanced) |
 | Too few stars | Fewer than 40 % of your learned clear-sky count with Balanced (only once the count is learned), or the roof is open and the frame shows no stars at all |
 | Stars dropping | The star count fell by more than 40 % (Balanced) against the last 10 frames |
-| Stars soft (FWHM) | Stars are more than 50 % wider (Balanced) than tonight's median. FWHM is how wide a star looks in pixels: haze, dew or poor seeing make it grow |
+| Stars soft (FWHM) | Stars are more than 50 % wider (Balanced) than tonight's median. FWHM is how wide a star looks in pixels: haze, dew or poor seeing make it grow. It is measured to a fraction of a pixel, so a small change reads as a small percentage |
 
 One bad frame does not pause imaging. With Balanced it takes **3 bad frames in a row** to pause, and **3 good frames in a row** to resume, so a single passing cloud or a single clear gap does not stop and restart a sequence. A start is the exception: when PFR Sentinel starts, the **first good frame** is enough, because nothing has said the sky is bad. If the first frames are bad (roof closed, cloud), the usual 3 good frames in a row are needed. A restart in the middle of a night carries on from where it stopped, as long as the last frame is no older than the stale limit below.
 
 If frames stop arriving, for example because the camera disconnected, the verdict goes **stale** and reads as not OK (the NINA plugin treats a stale verdict as no verdict): the tile shows **Paused · No recent frames**, or **Paused · Capture stopped** if you stopped capture yourself, and the conditions panel says since when no frames have arrived. By default this happens after three frame intervals, and never sooner than 2 minutes. When frames resume, it starts over as it does at a start: the first good frame is enough.
 
 ## Sensitivity
+
+This is the one place to tune how readily imaging pauses. The NINA plugin follows the verdict these settings produce, and its own limit boxes are optional extras for a single sequence (see [NINA Integration](NINA-Integration#pausing-on-bad-conditions)). From the next release the plugin's limits also use **Pause after** and **Resume after** from here, so one odd frame does not trip them.
 
 **Sensitivity** sets every threshold that decides how readily imaging pauses, in one choice:
 
@@ -167,7 +172,7 @@ The verdict is served at `GET /conditions` on the [web server](Web-Server), with
 curl -H "Authorization: Bearer <token>" http://127.0.0.1:8080/conditions
 ```
 
-The main fields are `imaging_ok` (true or false), `reasons` (a list of codes such as `cloud_cover_high` or `stars_dropping`), `changed_at`, `stale`, `cloud_cover_pct` with `cloud_cover_source` (`star_baseline` or `ml_class`), `stars.change_pct` (signed %, e.g. `-45.0`, over `stars.window_frames` frames), `fwhm.px`, `fwhm.change_pct` and `baseline_status` (`learning` or `ready`, with `nights`, the clear nights behind the figure, `samples` and `needed`). `fwhm.reference_px` and `fwhm.reference_nights` give the star width of your sharper nights and how many nights it comes from; no check uses them. `fwhm.arcsec` is filled in only when an [all-sky calibration](All-Sky-Overlay) gives the plate scale. `events` lists the recent pauses and resumes, newest first: `at`, `kind` (`paused` or `resumed`), `reasons` and `duration_s` (null while it still holds). Every field, including the nested ones such as `stars.count`, is described in the `/conditions` fields table at `/docs` on the web server (shown once the control API is on).
+The main fields are `imaging_ok` (true or false), `reasons` (a list of codes such as `cloud_cover_high` or `stars_dropping`), `changed_at`, `stale`, `cloud_cover_pct` with `cloud_cover_source` (`star_baseline` or `ml_class`), `stars.change_pct` (signed %, e.g. `-45.0`, over `stars.window_frames` frames), `fwhm.px`, `fwhm.change_pct` and `baseline_status` (`learning` or `ready`, with `nights`, the clear nights behind the figure, `samples` and `needed`). `fwhm.reference_px` and `fwhm.reference_nights` give the star width of your sharper nights and how many nights it comes from; no check uses them. `fwhm.arcsec` is filled in only when an [all-sky calibration](All-Sky-Overlay) gives the plate scale. `hysteresis` gives the two frame counts behind `imaging_ok` (`bad_frames`, `good_frames`) and `recent_frames` the measurements of that many latest frames, oldest first, so a client with limits of its own (the NINA plugin) can wait for the same run of frames. `events` lists the recent pauses and resumes, newest first: `at`, `kind` (`paused` or `resumed`), `reasons` and `duration_s` (null while it still holds). Every field, including the nested ones such as `stars.count`, is described in the `/conditions` fields table at `/docs` on the web server (shown once the control API is on).
 
 `moon.altitude_deg` is the Moon's height above the horizon, and `target` (null without a fresh NINA target) carries `name`, `moon_separation_deg` and `altitude_deg`. `baseline_bin` names the Moon group in use, for example `moon_down`, `moon_up_25_50` or `moon_up_75_100_high`.
 

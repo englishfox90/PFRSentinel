@@ -24,6 +24,12 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         /// <summary>How often a running pause looks again.</summary>
         public static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(5);
 
+        /// <summary>
+        /// How long a pause runs before "Stop mount while paused" stops the mount. A
+        /// passing cloud is over sooner, and stopping costs a slew and a plate solve.
+        /// </summary>
+        public static readonly TimeSpan MountHoldAfter = TimeSpan.FromMinutes(2);
+
         /// <summary>Default settle time, seconds.</summary>
         public const int DefaultSettleSeconds = 60;
 

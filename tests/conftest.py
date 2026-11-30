@@ -57,6 +57,37 @@ def _app_logger_reaches_caplog():
     app_log.propagate = previous
 
 
+@pytest.fixture(autouse=True, scope="session")
+def _allsky_catalogue_epoch_pinned():
+    """Precess the star catalogues to one fixed date, not to today.
+
+    ``services.allsky.catalogs`` precesses each catalogue to the moment it is
+    loaded, which is right for the app and made the synthetic skies in
+    ``tests/allsky_synth.py`` move with the calendar: a star on the edge of
+    the sky circle drops in or out, the seeded jitter after it shifts, and a
+    seed chosen for one outcome gives another.
+    ``test_coherence_rejection_is_logged_once`` passed until 2026-11-29,
+    failed from the 30th and would have passed again around 12 December, on
+    every branch at once. The pinned date is the synthetic nights' own
+    (``allsky_synth.T0``).
+    """
+    from datetime import datetime
+
+    from services.allsky import catalogs
+
+    class _PinnedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 9, 23, 4, 0, 0, tzinfo=tz)
+
+    real = catalogs.datetime
+    catalogs.datetime = _PinnedDatetime
+    try:
+        yield
+    finally:
+        catalogs.datetime = real
+
+
 @pytest.fixture(autouse=True)
 def _allsky_buffer_dumps_in_tmp(tmp_path_factory, monkeypatch):
     """Keep calibration buffer dumps out of the developer's real app-data.

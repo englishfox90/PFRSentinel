@@ -7,9 +7,29 @@
   exposure it reads Sentinel's `GET /conditions` verdict and, when the sky is not
   good enough, waits until it has stayed good for the settle time (default 60 s).
   Optional maximum wait (0 = no limit) that either continues the sequence or fails
-  the trigger. Only waits: it does not stop guiding or tracking, park or close
-  anything. **Only before exposures** (on by default) keeps a park or warm-up at
+  the trigger. By default it only waits: it does not stop guiding or tracking, and it never
+  parks or closes anything. **Only before exposures** (on by default) keeps a park or warm-up at
   the end of the sequence from being held back.
+- **Stop mount while paused** on the trigger (off by default). A waiting trigger
+  holds back everything else in the sequence, NINA's meridian flip included, so a
+  mount left tracking through a long pause runs to its limit and the sequence then
+  exposes on a mount that is not tracking. Ticked, the trigger stops guiding and
+  tracking once a pause has lasted 2 minutes, and before imaging resumes it
+  switches tracking on, slews back to the target, centres with NINA's own Centre
+  instruction and starts guiding again. It never parks or unparks; a mount parked
+  during the pause is left parked and the trigger fails with a message. Unticked,
+  the trigger still warns when a pause ends on a mount that is not tracking.
+- Your own limits no longer act on a single frame. They use Sentinel's **Pause
+  after** / **Resume after** frame counts on the run of frames Sentinel now sends
+  (`recent_frames`, `hysteresis`): crossed that many frames in a row to pause,
+  back inside for that many to end a pause the limit caused. Min Moon separation
+  still applies at once. An older Sentinel sends no run, and limits then act on
+  its latest frame as before.
+- Cloud cover taken from the sky class is worded as the rough figure it is
+  ("about 60%, a rough figure for sky class Partly Cloudy; no star baseline yet").
+  It is not the percentage Sentinel's overlay prints beside the class, which is
+  the classifier's confidence. A roof that reads Open below Sentinel's confidence
+  floor reads "reads Open, but only 62% sure".
 - Loop condition **Sentinel: loop while conditions OK**: loops a container while
   the sky stays good, ends it once it is not.
 - Both follow Sentinel's `imaging_ok` and take optional limits of their own: min

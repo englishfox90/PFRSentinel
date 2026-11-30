@@ -59,7 +59,7 @@ namespace PFRSentinel.NINA.SentinelDockables {
                 new("Stars", Stars(c.Stars)),
                 new("Star change", StarChange(c.Stars)),
                 new("Cloud cover", c.CloudCoverPct is double pct
-                    ? $"{SentinelConditionsText.Num(pct, "0")}%{Source(c.CloudCoverSource)}"
+                    ? $"{(c.CloudCoverSource == "ml_class" ? "~" : string.Empty)}{SentinelConditionsText.Num(pct, "0")}%{Source(c.CloudCoverSource)}"
                     : SentinelStat.Unknown),
                 new("FWHM", Fwhm(c.Fwhm)),
                 new("Sun", c.SunAltitudeDeg is double alt ? $"{SentinelConditionsText.Num(alt, "0.0")}°" : SentinelStat.Unknown),
@@ -183,7 +183,7 @@ namespace PFRSentinel.NINA.SentinelDockables {
 
         private static string Source(string? source) => source switch {
             "star_baseline" => " (from stars)",
-            "ml_class" => " (from sky class)",
+            "ml_class" => " (rough, from sky class)",
             _ => string.Empty,
         };
 

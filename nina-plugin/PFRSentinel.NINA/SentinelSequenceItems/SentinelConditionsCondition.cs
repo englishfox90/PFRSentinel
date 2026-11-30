@@ -225,8 +225,10 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
             RequireRoofOpen = RequireRoofOpen,
         };
 
+        // Once the loop has been ended on a limit, the limit needs Sentinel's "resume
+        // after" run of frames inside it before the loop may start again.
         private SentinelConditionsVerdict Evaluate(SentinelConditionsReading reading, DateTime nowUtc) =>
-            SentinelConditionsEvaluator.Evaluate(reading, Thresholds(), nowUtc);
+            SentinelConditionsEvaluator.Evaluate(reading, Thresholds(), nowUtc, paused: !lastAllowed);
 
         private void Show(SentinelConditionsVerdict verdict) => ConditionsSummary = "Sentinel: " + verdict.Summary;
 

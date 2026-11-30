@@ -118,7 +118,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
     /// <item><description>Sentinel "not OK" only for warming_up - it has not judged a frame yet, so nothing has said the sky is bad - is OK with a note; the operator's limits still apply.</description></item>
     /// <item><description>Sentinel "not OK" for any measured reason is Bad, <c>recovering</c> included.</description></item>
     /// <item><description>Sentinel "OK" is decided by <c>imaging_ok</c>, never by <c>reasons</c>: during Sentinel's grace frames <c>reasons</c> lists a bad frame's codes while <c>imaging_ok</c> is still true; those become a note.</description></item>
-    /// <item><description>Each limit set and crossed adds a Bad reason; a limit whose measurement is null is skipped with a note, never treated as crossed - except Require roof Open, where an Unknown roof is not Open.</description></item>
+    /// <item><description>Each limit set and crossed adds a Bad reason, once it has been crossed for as many frames in a row as Sentinel's own verdict needs (see <see cref="SentinelConditionsLimits"/>); a limit whose measurement is null is skipped with a note, never treated as crossed - except Require roof Open, where an Unknown roof is not Open.</description></item>
     /// <item><description>The Moon-separation limit is used only while Sentinel reports the Moon up: with the Moon down it is skipped silently, and with no target or no Moon position it is skipped with a note.</description></item>
     /// <item><description>While <c>baseline_status</c> reads learning, the star-ratio and cloud-cover limits are skipped with a note; the change-% limits still apply.</description></item>
     /// </list>
@@ -131,10 +131,16 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         private static readonly IReadOnlyList<string> None = Array.Empty<string>();
 
         /// <summary>Evaluates one reading.</summary>
+        /// <param name="paused">
+        /// Whether the caller is already holding imaging back. The operator's limits
+        /// have hysteresis, like Sentinel's verdict: not paused, a limit needs a run of
+        /// crossed frames to pause; paused, it needs a run of frames inside it to let go.
+        /// </param>
         public static SentinelConditionsVerdict Evaluate(
             SentinelConditionsReading reading,
             SentinelConditionsThresholds thresholds,
-            DateTime nowUtc) {
+            DateTime nowUtc,
+            bool paused = false) {
 
             switch (reading.Kind) {
                 case SentinelConditionsReadingKind.NotYet:
@@ -164,7 +170,7 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                 var earlyNotes = new List<string> {
                     "PFR Sentinel has not judged a frame yet; imaging is allowed until it reports a problem",
                 };
-                ApplyLimits(c, thresholds, early, earlyNotes);
+                SentinelConditionsLimits.Apply(c, thresholds, paused, early, earlyNotes);
                 return new SentinelConditionsVerdict(
                     early.Count > 0 ? SentinelConditionsState.Bad : SentinelConditionsState.Ok,
                     early, earlyNotes);
@@ -189,98 +195,11 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                 notes.Add("latest frame: " + string.Join("; ", Phrases(c)) + " (Sentinel still says OK until it repeats)");
             }
 
-            ApplyLimits(c, thresholds, reasons, notes);
+            SentinelConditionsLimits.Apply(c, thresholds, paused, reasons, notes);
 
             return new SentinelConditionsVerdict(
                 reasons.Count > 0 ? SentinelConditionsState.Bad : SentinelConditionsState.Ok,
                 reasons, notes);
-        }
-
-        private static void ApplyLimits(SentinelConditions c, SentinelConditionsThresholds t, List<string> reasons, List<string> notes) {
-            bool sentinelSaysRoof = Contains(c, SentinelConditionReasons.RoofNotOpen);
-            if (t.RequireRoofOpen && !c.Roof.IsOpen && !sentinelSaysRoof) {
-                reasons.Add($"the roof reads {c.Roof.State}, and this item requires Open");
-            }
-
-            bool learning = c.BaselineLearning;
-            if (learning && (t.MinStarRatio is not null || t.MaxCloudCoverPct is not null)) {
-                notes.Add(SentinelConditionsText.Learning(c.BaselineStatus!));
-            }
-
-            if (!learning) {
-                Below(t.MinStarRatio, c.Stars.Ratio, "star ratio", "0.00", "×", reasons, notes);
-                Above(t.MaxCloudCoverPct, c.CloudCoverPct, "cloud cover", "0", "%", reasons, notes);
-            }
-
-            Above(t.MaxFwhmArcsec, c.Fwhm.Arcsec, "FWHM", "0.0", "″", reasons, notes);
-            Above(t.MaxFwhmPx, c.Fwhm.Px, "FWHM", "0.0", " px", reasons, notes);
-
-            if (t.MaxStarDropPct is double drop) {
-                if (c.Stars.ChangePct is double change) {
-                    if (change <= -drop) {
-                        reasons.Add($"star count {SentinelConditionsText.SignedPct(change)} against recent frames, beyond your −{N(drop, "0")}% limit");
-                    }
-                } else {
-                    notes.Add("star count change not measured; your drop limit is not used");
-                }
-            }
-
-            if (t.MaxFwhmRisePct is double rise) {
-                if (c.Fwhm.ChangePct is double change) {
-                    if (change >= rise) {
-                        reasons.Add($"FWHM {SentinelConditionsText.SignedPct(change)} against the night median, beyond your +{N(rise, "0")}% limit");
-                    }
-                } else {
-                    notes.Add("FWHM change not measured; your rise limit is not used");
-                }
-            }
-
-            if (t.MinMoonSeparationDeg is double minSeparation && c.Moon.Up != false) {
-                // Moon down: nothing to keep away from, so nothing is said either.
-                if (c.Moon.Up is null) {
-                    notes.Add("Sentinel does not know whether the Moon is up; your Moon separation limit is not used");
-                } else if (c.Target?.MoonSeparationDeg is double separation) {
-                    if (separation < minSeparation) {
-                        reasons.Add($"the target is {N(separation, "0")}° from the Moon, closer than your {N(minSeparation, "0")}°");
-                    }
-                } else {
-                    notes.Add("target to Moon distance not known; your Moon separation limit is not used");
-                }
-            }
-        }
-
-        private static void Below(double? limit, double? value, string what, string format, string unit, List<string> reasons, List<string> notes) {
-            if (limit is not double min) {
-                return;
-            }
-
-            if (value is not double v) {
-                notes.Add($"{what} not measured; your limit is not used");
-            } else if (v < min) {
-                reasons.Add($"{what} {N(v, format)}{unit} is below your {N(min, format)}{unit}");
-            }
-        }
-
-        private static void Above(double? limit, double? value, string what, string format, string unit, List<string> reasons, List<string> notes) {
-            if (limit is not double max) {
-                return;
-            }
-
-            if (value is not double v) {
-                notes.Add($"{what} not measured; your {N(max, format)}{unit} limit is not used");
-            } else if (v > max) {
-                reasons.Add($"{what} {N(v, format)}{unit} is above your {N(max, format)}{unit}");
-            }
-        }
-
-        private static bool Contains(SentinelConditions c, string code) {
-            foreach (string reason in c.Reasons) {
-                if (reason == code) {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         private static IReadOnlyList<string> Phrases(SentinelConditions c) {
@@ -295,6 +214,5 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         private static SentinelConditionsVerdict NoVerdict(string reason) =>
             new(SentinelConditionsState.NoVerdict, new[] { reason }, None);
 
-        private static string N(double value, string format) => value.ToString(format, CultureInfo.CurrentCulture);
     }
 }
