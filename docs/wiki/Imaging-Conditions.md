@@ -2,7 +2,7 @@
 
 > **New in the next release** — not available in version 3.8.0 or earlier.
 
-PFR Sentinel judges every frame it processes and decides whether the sky is good enough to image through. The NINA plugin reads that verdict so a sequence can pause when cloud rolls in and carry on when it clears. Sentinel does the judging. In NINA you only choose what to do with the answer.
+PFR Sentinel judges every frame it processes and decides whether the sky is good enough to image through. The NINA plugin reads that verdict so a sequence can pause when cloud rolls in and carry on when it clears. Sentinel does the judging. In NINA you choose what to do with the answer, and can add stricter limits of your own for a particular sequence; see [NINA Integration](NINA-Integration#pausing-on-bad-conditions).
 
 The verdict is worked out from readings Sentinel already takes on each frame, so it costs no extra image processing:
 
@@ -75,6 +75,8 @@ A frame teaches it only when it is certain the sky is clear: the roof reads Open
 
 What it keeps is a history of **clear nights**, not of single frames. Each night with enough clear frames (30 by default) adds one entry per Moon phase: that night's typical star count. Sentinel keeps the newest 60 such nights per Moon phase. Only a newer clear night pushes an old one out, never the calendar, so a month of bad weather or a closed roof loses nothing. A night runs from local noon to the next local noon, like the nights in the image library, so it is never split at midnight.
 
+Whether the Moon is up, and how high, is worked out for the moment of each frame.
+
 Your clear-sky figure is taken from the **better** of those nights (the 75th percentile of the nights' counts, not their average). A hazy night that the sky classifier still called Clear therefore barely moves it, and the figure gets steadier as nights add up. Tonight counts too, as soon as it has enough clear frames, so on the very first night the figure is simply tonight's typical count. Once it is ready, the conditions panel shows how many nights it rests on, for example **star count 315 from 12 clear nights**.
 
 The same clear nights also record how sharp the stars were. From them Sentinel works out the star width (FWHM) of your sharper nights, and shows it next to tonight's reading ("your sharp nights 2.6 px"). This figure is for your information only: it never pauses imaging. The **Stars soft** check still compares each frame with the rest of tonight.
@@ -108,6 +110,8 @@ One bad frame does not pause imaging. With Balanced it takes **3 bad frames in a
 If frames stop arriving, for example because the camera disconnected, the verdict goes **stale** and reads as not OK (the NINA plugin treats a stale verdict as no verdict): the tile shows **Paused · No recent frames**, or **Paused · Capture stopped** if you stopped capture yourself, and the conditions panel says since when no frames have arrived. By default this happens after three frame intervals, and never sooner than 2 minutes. When frames resume, it starts over as it does at a start: the first good frame is enough.
 
 ## Sensitivity
+
+This is the one place to tune how readily imaging pauses. The NINA plugin follows the verdict these settings produce, and its own limit boxes are optional extras for a single sequence (see [NINA Integration](NINA-Integration#pausing-on-bad-conditions)). From the next release the plugin's limits also use **Pause after** and **Resume after** from here, so one odd frame does not trip them.
 
 **Sensitivity** sets every threshold that decides how readily imaging pauses, in one choice:
 

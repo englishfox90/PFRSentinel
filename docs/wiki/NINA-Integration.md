@@ -17,7 +17,7 @@ A panel in NINA's **Imaging** tab, titled **PFR Sentinel**:
 | **Health** | Sentinel's overall capture health — **OK**, **IDLE**, **DEGRADED**, **RECOVERING** or **ERROR** — with Sentinel's own explanation underneath when there is one. See [Capture Control API](Capture-Control-API#health-block) for what each means. |
 | Statistics | **Capture** (state and mode), **Interval**, **Last frame**, **Next frame**. A **Recovery** row appears only while the camera is recovering or has needed recovery attempts. |
 | **All-sky target** | What the plugin last sent for the [all-sky overlay](#target-on-the-all-sky-overlay): whether it is sending, idle (no target running), off, or not reaching Sentinel, and while sending, the target's name, RA / Dec, field of view, rotation and how long ago Sentinel last accepted it. **Field: none (reticle)** means no field of view could be worked out, so Sentinel draws a reticle instead of a box. When a send fails, the reason is shown underneath in amber. Beside the statistics when the panel is wide enough, underneath them when it is not. *Added in version v3.7.9.* |
-| **Conditions** | Sentinel's [imaging conditions](Imaging-Conditions) verdict — **OK TO IMAGE**, **NOT OK** or **NO VERDICT** — with the reasons in plain words, then **Roof**, **Sky**, **Stars** (count and ratio to this rig's clear-sky count), **Star change** (percent against recent frames), **Cloud cover**, **FWHM** (with its change against the night median), **Sun**, **Baseline** (learning or ready) and how long ago Sentinel judged a frame. While Sentinel is still learning this sky an amber line says so. This is Sentinel's verdict alone; the limits you set on a trigger or condition are shown on that item. *New in the next release.* |
+| **Conditions** | Sentinel's [imaging conditions](Imaging-Conditions) verdict — **OK TO IMAGE**, **NOT OK** or **NO VERDICT** — with the reasons in plain words, then **Roof**, **Sky**, **Stars** (count and ratio to this rig's clear-sky count), **Star change** (percent against recent frames), **Cloud cover** (marked "~60% (rough, from sky class)" while it is only the stand-in figure for the sky class, and "(from stars)" once it is measured against your clear-sky count), **FWHM** (with its change against the night median), **Sun**, **Baseline** (learning or ready) and how long ago Sentinel judged a frame. While Sentinel is still learning this sky an amber line says so. This is Sentinel's verdict alone; the limits you set on a trigger or condition are shown on that item. *New in the next release.* |
 | **Start** / **Stop** | Start or stop Sentinel capture. Both buttons are disabled while a command is waiting for Sentinel to confirm, and whenever capture control is unavailable — a line underneath always says why. |
 | **Reconnect** | Re-reads Sentinel's settings and checks in immediately. Use it after changing a setting in Sentinel, such as turning capture control on: the panel's regular checks don't re-read Sentinel's settings. |
 | Endpoint line | The Sentinel address the panel is talking to. It turns amber when an address override is in force. |
@@ -53,6 +53,10 @@ Two more entries under the **PFR Sentinel** category let a sequence react to wha
 |-------|------|--------------|
 | **Sentinel: pause on bad conditions** | Trigger | Before each exposure, asks Sentinel whether the sky is good enough to image. If not, it waits — the sequence stays where it is — until the sky has stayed good for the **Settle (s)** time, then imaging carries on. |
 | **Sentinel: loop while conditions OK** | Loop condition | Keeps the container looping while the sky is good enough, and ends the loop once it is not, so the sequence moves on to whatever comes next. |
+
+**Who decides.** Sentinel does the judging; the plugin follows it. Sentinel grades every frame against the settings on its [Imaging Conditions](Imaging-Conditions) card and publishes one answer, OK or not OK, and the trigger and the loop condition act on that answer. With every box on the item left empty, they do exactly what Sentinel says. The boxes are optional limits of your own on the same measurements, for a sequence that should be stricter than the rig's general setting. They can only add a reason to pause, never overrule Sentinel's "not OK". To change how readily imaging pauses for every sequence, change **Sensitivity** in Sentinel and leave the boxes empty.
+
+An example of the two together: Sentinel on Balanced calls stars soft at 50 % above tonight's median. With **FWHM rise %** set to 30 on the trigger, a rise of 35 % pauses that sequence while Sentinel's own verdict, and its IMAGING tile, still read OK. The trigger's status line names your limit as the reason.
 
 **By default it only waits.** The trigger does not park the mount, close the roof or warm the camera, ever. Use NINA's own instructions and your safety monitor for those. Unless you tick **Stop mount while paused**, it does not stop guiding or tracking either: the mount keeps tracking during a pause.
 
@@ -114,7 +118,7 @@ Sequence
 ├─ Start                           (cool camera, unpark, Start Sentinel Capture)
 ├─ Target: M31  (Deep Sky Object container)
 │   ├─ Triggers
-│   │   ├─ Sentinel: pause on bad conditions   Star drop % 40, Settle 120 s, Max wait 60 min
+│   │   ├─ Sentinel: pause on bad conditions   Settle 120 s, Max wait 60 min, Stop mount while paused
 │   │   ├─ Restore Guiding
 │   │   └─ Center After Drift
 │   ├─ Slew and center, Start Guiding, Run Autofocus
@@ -122,7 +126,7 @@ Sequence
 └─ End                             (Stop Sentinel Capture, park, warm camera)
 ```
 
-Thin cloud passing over: the trigger pauses before the next exposure, waits until Sentinel has seen two minutes of good sky, and imaging resumes; if it is still cloudy after an hour, the sequence carries on and checks again before the next exposure. **Only before exposures** keeps the End block free to park and warm the camera whatever the sky.
+The limit boxes are left empty here, so Sentinel's own verdict decides. Thin cloud passing over: the trigger pauses before the next exposure, waits until Sentinel has seen two minutes of good sky, and imaging resumes. A pause that lasts past 2 minutes stops guiding and tracking, and the mount is slewed back to M31 and centred before the next exposure, so it does not matter if the meridian flip came due in the meantime. If it is still cloudy after an hour, the sequence carries on and checks again before the next exposure. Restore Guiding and Center After Drift stay useful for the short pauses that leave the mount alone. **Only before exposures** keeps the End block free to park and warm the camera whatever the sky.
 
 To move on instead of waiting — for example to a second target or to the end of the night — put **Sentinel: loop while conditions OK** on a loop container around the imaging instead (together with NINA's **Loop Until Time** if you also want a time limit).
 
@@ -341,6 +345,8 @@ The trigger's status line in the sequencer, and NINA's log (`PFR Sentinel: pause
 | "… (1 of 3 frames in a row before it pauses)" | One of your limits was crossed on the latest frame. It pauses imaging only if that repeats for Sentinel's **Pause after** number of frames. |
 | "… is back inside your limit (2 of 3 frames in a row before resuming)" | A pause caused by one of your limits is ending: the figure has to stay inside the limit for Sentinel's **Resume after** number of frames. |
 | Stars trail and plate solves fail after a pause | The mount stopped tracking during the pause, most often at its meridian limit. NINA's log says "Telescope is not tracking". Tick **Stop mount while paused**. |
+| "Not OK: cloud cover is high (about 60%, a rough figure for sky class Partly Cloudy; no star baseline yet)" | Sentinel has not learned the clear-sky star count for the current Moon yet, so the cloud figure is a fixed stand-in for the sky class, not a measurement: Partly Cloudy always reads 60 %. With Sentinel's Balanced 50 % cloud limit that pauses imaging. It is not the percentage shown beside the sky class on the overlay, which is how sure the classifier is. Use **Relaxed** in Sentinel to image through Partly Cloudy while it learns. |
+| "Not OK: the roof is not open (reads Open, but only 62% sure)" | The roof classifier reads Open below Sentinel's 70 % confidence floor, which counts as not open. If the roof really is open and this keeps happening, the roof model is struggling with your frames (a dim, cloudy, moonlit sky is the usual case); see [ML Models](ML-Models). |
 | "Not OK: …" | The sky is bad by Sentinel's rules or yours; the rest of the line names which. Loosen your limits on the item, or Sentinel's own on its [Imaging Conditions](Imaging-Conditions) settings. |
 | Pauses more or less often than you'd like | Pick a different **Sensitivity** (Relaxed / Balanced / Strict) on Sentinel's [Imaging Conditions](Imaging-Conditions#sensitivity) card, or adjust the numbers under **Advanced**. |
 | Not sure NINA is asking at all | On Sentinel's Live Monitoring page, the conditions panel (click the **IMAGING** tile) shows "NINA last checked … ago", or "NINA hasn't checked in yet". It turns amber when NINA's request was refused. *New in the next release.* |
