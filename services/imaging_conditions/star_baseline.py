@@ -102,6 +102,7 @@ class StarBaseline:
         self._save_interval_s = save_interval_s
         self._night_fn = night_fn
         self._lock = threading.Lock()
+        self._write_lock = threading.Lock()
         self._bins: Dict[str, NightSeries] = {}
         self._fwhm = _fwhm_series()
         self._stamp: Optional[dict] = None
@@ -217,21 +218,27 @@ class StarBaseline:
     def maybe_save(self) -> bool:
         """Save when dirty and the throttle allows. Returns True if written."""
         now = self._clock()
-        with self._lock:
-            if not self._dirty:
-                return False
-            if self._last_save is not None and now - self._last_save < self._save_interval_s:
-                return False
-            data = {'version': FILE_VERSION, 'stamp': self._stamp,
-                    'stars': {k: v.to_dict() for k, v in self._bins.items()},
-                    'fwhm': self._fwhm.to_dict()}
-            self._dirty = False
-            self._last_save = now
-        if self._write(data):
-            return True
-        with self._lock:
-            self._dirty = True
-        return False
+        # Held from the snapshot to the end of the write, so files land in the
+        # order their snapshots were taken. Without it a slower writer could
+        # replace a newer file with its older snapshot, and with nothing left
+        # dirty no later save put that right (the last frame before a
+        # shutdown flush could be lost). Adds never wait on it.
+        with self._write_lock:
+            with self._lock:
+                if not self._dirty:
+                    return False
+                if self._last_save is not None and now - self._last_save < self._save_interval_s:
+                    return False
+                data = {'version': FILE_VERSION, 'stamp': self._stamp,
+                        'stars': {k: v.to_dict() for k, v in self._bins.items()},
+                        'fwhm': self._fwhm.to_dict()}
+                self._dirty = False
+                self._last_save = now
+            if self._write(data):
+                return True
+            with self._lock:
+                self._dirty = True
+            return False
 
     def save_now(self) -> bool:
         with self._lock:
