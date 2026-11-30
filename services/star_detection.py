@@ -79,8 +79,32 @@ def detect_stars(image, min_area=4, max_area=500, threshold=30):
     return stars
 
 
+def _half_max_width(profile, centre, half_max):
+    """Width of ``profile`` at ``half_max`` around ``centre``, in pixels.
+
+    Each side is walked outward from the centre to the first sample under
+    half-max and the crossing is placed between the two samples by linear
+    interpolation. Counting whole pixels (the old measure) moved the frame's
+    FWHM in 1 px steps: against a 6 px night median the smallest change it
+    could report was 17 %, so a percentage limit fired on a single step.
+    None when a side never drops under half-max inside the cutout.
+    """
+    edges = []
+    for step in (-1, 1):
+        i = centre
+        while 0 <= i + step < len(profile) and profile[i + step] >= half_max:
+            i += step
+        j = i + step
+        if not 0 <= j < len(profile):
+            return None
+        inner, outer = float(profile[i]), float(profile[j])
+        edges.append(abs(i - centre) + (inner - half_max) / (inner - outer))
+    return edges[0] + edges[1]
+
+
 def estimate_fwhm(image, stars, radius=8):
-    """Estimate average FWHM from detected stars using Gaussian profile fitting.
+    """Median FWHM of the detected stars: half-max width of each star's row and
+    column profile, with sub-pixel crossings.
 
     Args:
         image: numpy array (RGB or grayscale)
@@ -114,21 +138,19 @@ def estimate_fwhm(image, stars, radius=8):
         # Extract cutout
         cutout = gray[y - radius:y + radius + 1, x - radius:x + radius + 1].astype(np.float32)
 
-        # Measure FWHM from radial profile
         peak = cutout[radius, radius]
         bg = np.median(cutout[[0, -1], :])  # edges as background
-        half_max = bg + (peak - bg) / 2
-
         if peak <= bg:
             continue
+        half_max = bg + (peak - bg) / 2
 
-        # Count pixels above half-max in radial directions
-        row = cutout[radius, :]
-        above = np.where(row >= half_max)[0]
-        if len(above) >= 2:
-            fwhm = above[-1] - above[0]
+        widths = [wd for wd in (_half_max_width(cutout[radius, :], radius, half_max),
+                                _half_max_width(cutout[:, radius], radius, half_max))
+                  if wd is not None]
+        if widths:
+            fwhm = float(sum(widths) / len(widths))
             if 1.0 <= fwhm <= radius * 2:
-                fwhm_values.append(float(fwhm))
+                fwhm_values.append(fwhm)
 
     if not fwhm_values:
         return 0.0

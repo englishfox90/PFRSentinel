@@ -5,8 +5,7 @@ JSON (training data) and at inference time (ml_service), so the sky model is fed
 the same moon features it was trained on. Lives in services/ so services can use
 it without importing up into ui/controllers.
 """
-from datetime import datetime, date, timedelta
-import time
+from datetime import datetime, timedelta, timezone
 
 from services.logger import app_logger
 from services.config import Config
@@ -18,6 +17,8 @@ try:
     ASTRAL_AVAILABLE = True
 except ImportError:
     ASTRAL_AVAILABLE = False
+
+_PHASE_CYCLE = 28.0
 
 
 def parse_coordinate(value):
@@ -48,15 +49,58 @@ def get_configured_location():
         return None, None, None
 
 
-def _altitude_azimuth(lat, lon) -> dict:
+def _utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _altitude_azimuth(lat, lon, now_utc) -> dict:
     try:
         from services.moon_position import moon_position
-        pos = moon_position(lat, lon)
+        pos = moon_position(lat, lon, now_utc)
         return {'altitude_deg': round(pos['altitude_deg'], 1),
                 'azimuth_deg': round(pos['azimuth_deg'], 1)}
     except Exception as e:
         app_logger.debug(f"Moon altitude calculation failed: {e}")
         return {'altitude_deg': None, 'azimuth_deg': None}
+
+
+def _phase_at(now_utc) -> float:
+    """astral's phase is per UTC date; read between today's and tomorrow's so
+    illumination moves through the night instead of stepping once a day."""
+    today = now_utc.date()
+    start = moon_phase(today)
+    end = moon_phase(today + timedelta(days=1))
+    if end < start:          # the cycle wraps at new moon
+        end += _PHASE_CYCLE
+    day_fraction = (now_utc - datetime(today.year, today.month, today.day,
+                                       tzinfo=timezone.utc)).total_seconds() / 86400.0
+    return (start + (end - start) * day_fraction) % _PHASE_CYCLE
+
+
+def _rise_set(observer, day):
+    events = []
+    for kind, finder in (('rise', moonrise), ('set', moonset)):
+        try:
+            when = finder(observer, day)
+        except ValueError:
+            when = None
+        events.append((kind, when))
+    return dict(events)
+
+
+def _up_from_rise_set(observer, now_utc):
+    """Whether the last rise or set before ``now_utc`` was a rise.
+
+    Yesterday's and tomorrow's events are looked at too: a Moon that rose
+    before 00:00 UTC is still up after it, and astral files an event under
+    the UTC date it falls on.
+    """
+    last = None
+    for offset in (-1, 0, 1):
+        for kind, when in _rise_set(observer, now_utc.date() + timedelta(days=offset)).items():
+            if when is not None and when <= now_utc and (last is None or when > last[1]):
+                last = (kind, when)
+    return None if last is None else last[0] == 'rise'
 
 
 def compute_moon_context():
@@ -66,17 +110,22 @@ def compute_moon_context():
     is_bright_moon, and (when a location is configured) moonrise/moonset/moon_is_up
     plus altitude_deg / azimuth_deg (``services.moon_position``, the all-sky
     overlay's Moon; None when it could not be computed).
+
+    Everything is worked out from one UTC instant. Rise and set used to be
+    looked up for the *local* date and compared in UTC, so at a site west of
+    Greenwich the evening was tested against a window that had already
+    closed: the Moon read "down" until local midnight and then jumped to
+    "up" (2026-11-29, UTC-7: rose 22:41, reported up at 00:03).
     """
     if not ASTRAL_AVAILABLE:
         return {'available': False, 'reason': 'astral not installed'}
 
     try:
-        now = datetime.now()
-        today = date.today()
+        now_utc = _utc_now()
+        today = now_utc.date()
 
         # Moon phase 0-27.99 (0=new, ~14=full)
-        phase_value = moon_phase(today)
-
+        phase_value = _phase_at(now_utc)
         # Approximate illumination: full (phase=14) = 100%, new (phase=0) = 0%
         illumination = (1 - abs(phase_value - 14) / 14) * 100
 
@@ -110,32 +159,17 @@ def compute_moon_context():
             try:
                 loc = LocationInfo(name=location_name, region="", timezone="UTC",
                                    latitude=lat, longitude=lon)
-                try:
-                    rise = moonrise(loc.observer, today)
-                    result['moonrise'] = rise.isoformat() if rise else None
-                except ValueError:
-                    result['moonrise'] = None
-                try:
-                    set_time = moonset(loc.observer, today)
-                    result['moonset'] = set_time.isoformat() if set_time else None
-                except ValueError:
-                    result['moonset'] = None
+                events = _rise_set(loc.observer, today)
+                result['moonrise'] = events['rise'].isoformat() if events['rise'] else None
+                result['moonset'] = events['set'].isoformat() if events['set'] else None
 
-                # Is the moon currently above the horizon?
-                local_tz_offset = time.altzone if time.localtime().tm_isdst > 0 else time.timezone
-                now_utc = now + timedelta(seconds=local_tz_offset)
-                moon_rise_naive = result.get('moonrise')
-                moon_set_naive = result.get('moonset')
-                if moon_rise_naive and moon_set_naive:
-                    rise_dt = datetime.fromisoformat(moon_rise_naive.replace('+00:00', ''))
-                    set_dt = datetime.fromisoformat(moon_set_naive.replace('+00:00', ''))
-                    if rise_dt < set_dt:
-                        result['moon_is_up'] = rise_dt <= now_utc <= set_dt
-                    else:  # rises after it sets (crosses midnight)
-                        result['moon_is_up'] = now_utc >= rise_dt or now_utc <= set_dt
+                result.update(_altitude_azimuth(lat, lon, now_utc))
+                # The altitude is the overlay's own Moon and needs no rise/set
+                # bookkeeping; the events are the fallback when it fails.
+                if result['altitude_deg'] is not None:
+                    result['moon_is_up'] = result['altitude_deg'] > 0.0
                 else:
-                    result['moon_is_up'] = None
-                result.update(_altitude_azimuth(lat, lon))
+                    result['moon_is_up'] = _up_from_rise_set(loc.observer, now_utc)
             except Exception as e:
                 app_logger.debug(f"Could not get moonrise/moonset: {e}")
 

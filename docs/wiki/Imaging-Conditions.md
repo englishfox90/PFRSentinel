@@ -83,6 +83,7 @@ Until one night has enough clear frames for the current Moon phase, the conditio
 
 - no star-count comparison is made, so a low count alone never pauses imaging
 - the cloud cover is a rough figure taken from the ML sky class, and is marked as such: Clear reads 5 %, Partly Cloudy 60 % and Overcast 95 % (the sky model has only these three classes). So with the Balanced 50 % cloud limit, Partly Cloudy pauses imaging; with Relaxed (70 %) it does not
+- that figure is not the percentage shown next to the sky class on the overlay or the status strip. "Partly Cloudy (95%)" means the classifier is 95 % sure the sky is partly cloudy; it says nothing about how much of the sky is covered. The NINA plugin marks the rough figure as such ("about 60%, a rough figure for sky class Partly Cloudy; no star baseline yet")
 - the other checks (roof, sun, sky class, a sudden drop in stars, sharpness) still apply
 
 The learned nights start over by themselves when you change the camera, the frame size or the lens (a new all-sky calibration with a noticeably different scale). Use **Reset baseline** on the card after anything else that changes how many stars the camera sees, such as a new exposure or gain regime, or moving the camera.
@@ -100,7 +101,7 @@ A frame counts as **bad** when any of these is true:
 | Cloud cover high | Estimated cloud cover is above your cloud limit (50 % with Balanced) |
 | Too few stars | Fewer than 40 % of your learned clear-sky count with Balanced (only once the count is learned), or the roof is open and the frame shows no stars at all |
 | Stars dropping | The star count fell by more than 40 % (Balanced) against the last 10 frames |
-| Stars soft (FWHM) | Stars are more than 50 % wider (Balanced) than tonight's median. FWHM is how wide a star looks in pixels: haze, dew or poor seeing make it grow |
+| Stars soft (FWHM) | Stars are more than 50 % wider (Balanced) than tonight's median. FWHM is how wide a star looks in pixels: haze, dew or poor seeing make it grow. It is measured to a fraction of a pixel, so a small change reads as a small percentage |
 
 One bad frame does not pause imaging. With Balanced it takes **3 bad frames in a row** to pause, and **3 good frames in a row** to resume, so a single passing cloud or a single clear gap does not stop and restart a sequence. A start is the exception: when PFR Sentinel starts, the **first good frame** is enough, because nothing has said the sky is bad. If the first frames are bad (roof closed, cloud), the usual 3 good frames in a row are needed. A restart in the middle of a night carries on from where it stopped, as long as the last frame is no older than the stale limit below.
 

@@ -56,11 +56,16 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
         public static string Num(double value, string format) => value.ToString(format, CultureInfo.CurrentCulture);
 
         private static string Detail(string code, SentinelConditions c) => code switch {
+            // Open under Sentinel's confidence floor is still "not open"; saying only
+            // "reads Open" made the reason contradict itself.
+            SentinelConditionReasons.RoofNotOpen when c.Roof.IsOpen && c.Roof.Confidence is double sure =>
+                $"reads Open, but only {Num(sure * 100.0, "0")}% sure",
+            SentinelConditionReasons.RoofNotOpen when c.Roof.IsOpen => "reads Open, but not surely enough",
             SentinelConditionReasons.RoofNotOpen => $"reads {c.Roof.State}",
             SentinelConditionReasons.Daylight when c.SunAltitudeDeg is double alt =>
                 $"sun at {Num(alt, "0.0")}°",
             SentinelConditionReasons.CloudCoverHigh when c.CloudCoverPct is double pct =>
-                $"{Num(pct, "0")}%",
+                CloudCover(pct, c),
             SentinelConditionReasons.StarsLow when c.Stars.Ratio is double ratio =>
                 $"{Num(ratio, "0.00")}× the clear-sky count",
             SentinelConditionReasons.StarsDropping when c.Stars.ChangePct is double change =>
@@ -73,5 +78,20 @@ namespace PFRSentinel.NINA.SentinelSequenceItems {
                     : $"{Num(px, "0.0")} px",
             _ => string.Empty,
         };
+
+        /// <summary>
+        /// The cloud figure with where it came from. Before the clear-sky star count is
+        /// learned it is a fixed stand-in for the sky class (Partly Cloudy is always 60),
+        /// not a measurement - and not the classifier's confidence, which is the
+        /// percentage the overlay prints beside the class.
+        /// </summary>
+        private static string CloudCover(double pct, SentinelConditions c) {
+            if (c.CloudCoverSource != "ml_class") {
+                return $"{Num(pct, "0")}%";
+            }
+
+            string sky = string.IsNullOrWhiteSpace(c.Sky.Condition) ? "the sky class" : $"sky class {c.Sky.Condition}";
+            return $"about {Num(pct, "0")}%, a rough figure for {sky}; no star baseline yet";
+        }
     }
 }
