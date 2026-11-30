@@ -41,11 +41,17 @@
                 no StaticResource lookups inside this template (a missing key throws at
                 load and the options page silently never appears).
             -->
-            <CheckBox
+            <!--  Labelled by a TextBlock: NINA's theme draws a CheckBox as a bare ON / OFF toggle.  -->
+            <StackPanel
                 Margin="0,14,0,0"
-                Content="Send the current sequencer target to Sentinel"
-                IsChecked="{Binding ReportTargetToSentinel}"
-                ToolTip="Marks the running target and your camera's field of view on Sentinel's all-sky overlay." />
+                Orientation="Horizontal"
+                ToolTip="Marks the running target and your camera's field of view on Sentinel's all-sky overlay.">
+                <TextBlock VerticalAlignment="Center" Text="Send the current sequencer target to Sentinel" />
+                <CheckBox
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Center"
+                    IsChecked="{Binding ReportTargetToSentinel}" />
+            </StackPanel>
             <TextBlock
                 Margin="0,4,0,0"
                 MaxWidth="520"

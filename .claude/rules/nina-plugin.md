@@ -59,6 +59,11 @@ existing sequences:
   view model instead.
 - **Resource dictionaries from every plugin are merged into one scope**, so keys
   must be plugin-prefixed or they collide across plugins.
+- **A `CheckBox`'s `Content` is not shown.** NINA's theme draws a CheckBox as an
+  ON / OFF toggle with no text, so a switch labelled only by `Content` reaches the
+  user as an anonymous toggle (a tester's trigger showed "OFF ON ON … ON" with no
+  names, 2026-11-30). Put a `TextBlock` beside every CheckBox, in a `StackPanel`
+  that carries the tooltip.
 - `Clone()` must copy every `[JsonProperty]`. The sequencer clones on drop, so a
   missed field works when built and loses its value on save/reload.
 - `IValidatable` is `NINA.Sequencer.Validations`, `Issues` is get-only, and
