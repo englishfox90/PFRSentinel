@@ -300,10 +300,12 @@ class TestCoherence:
             assert _polaris_only(frames, REPORTER.lat) is None
 
     def test_coherence_rejection_is_logged_once(self, monkeypatch):
-        # seed 1: the light's jitter extent lands inside the drift band, so
-        # the coherence test is what rejects it (seed 0 fails the band first).
+        # The light's jitter extent must land inside the drift band so the
+        # coherence test is what rejects it. Which seeds do depends on the
+        # numpy RNG stream; seed 1 is rejected by the band on current numpy,
+        # seeds 0 and 2-6 reach the coherence test.
         pole = true_pole(REPORTER)
-        frames = synth_frames(REPORTER, instants(60, 60), seed=1, hide_pole_px=60,
+        frames = synth_frames(REPORTER, instants(60, 60), seed=2, hide_pole_px=60,
                               static_lights=[StaticLight(pole[0] + 100, pole[1], 1.2)])
         msgs = _capture_log(monkeypatch)
         _polaris_only(frames, REPORTER.lat)
