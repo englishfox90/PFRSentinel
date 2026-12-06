@@ -122,8 +122,8 @@ New functionality gets a new file when it has a distinct responsibility — don'
 
 ### ML module
 Phase 1–3 complete; Phase 4 future:
-- **Phase 1**: Roof open/closed (CNN, 100% on test set)
-- **Phase 2**: Sky conditions (93.2%), stars (93.5%), moon (94.1%) — ImageNet-pretrained ResNet18 trunk since 2026-09-27 (`ml/sky_backbone_net.py`, trained by `ml/train_sky_backbone.py`); the from-scratch CNN in `ml/train_sky_classifier.py` is kept for comparison and scores ~82% on the same split
+- **Phase 1**: Roof open/closed (CNN, 99.9% on the 1,469-frame test set; retrained 2026-12-05 with the 678MC and centre-cropped 662MC frames)
+- **Phase 2**: Sky conditions (90.3%), stars (96.0%), moon (93.4%) on the 472-frame test set of the 2026-12-05 retrain, which adds the community 662MC / 678MC rigs (the Sep model scored 85.2% on it) — ImageNet-pretrained ResNet18 trunk since 2026-09-27 (`ml/sky_backbone_net.py`, trained by `ml/train_sky_backbone.py`); the from-scratch CNN in `ml/train_sky_classifier.py` is kept for comparison and scored ~82% on the Sep 2026 split
 - **Phase 3**: Dev-mode integration that saves calibration JSON + FITS per frame
 - **Phase 4** (future): Stretch recipe prediction
 - All inference is local via ONNX. Production interface: `services/ml_service.py` (`MLService.analyze_image`, `get_ml_service()` singleton), on whenever `ml_models.enabled` is set, in every build. `ui/controllers/ml_prediction.py` is a separate dev-only loader for the calibration JSON export, gated by `is_dev_mode_available()` along with `dev_mode_utils.py`, the Dev Mode card and the resource monitor's `diagnostics.memory_trace` option (the monitor itself runs in every build).

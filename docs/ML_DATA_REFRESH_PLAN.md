@@ -118,6 +118,14 @@ split.
   OpenRouter. `ml/jev_label_audit.py` stays on OpenRouter (a different service).
 - Your upload landed: 1,757 unlabelled frames, every one with a `lum_*.fits`.
 
+- Retrained 2026-12-05 with the unchanged trainers and defaults (~15 min, CUDA).
+  On each trainer's held-out test split, old → new: roof 96.6% → 99.9% (678MC frames
+  labelled since September 75.0% → 98.9%, almost all old errors a closed roof read as
+  open); sky 85.2% → 90.3% (since-September frames 75.2% → 88.7%). Roof is the best of
+  three runs (99.9 / 99.9 / 99.7). Verified through `services/ml_service.py`: it loads
+  the new files and reproduces the same figures. Previous models kept in
+  `ml/models/backup_20261205_pre_retrain/` (gitignored).
+
 ## Side bugs found
 - `ui/controllers/context_fetchers.py:112` writes `temperature_c` from `temp_raw`,
   which is in the user's configured units, so an imperial rig stores °F under `_c`.
