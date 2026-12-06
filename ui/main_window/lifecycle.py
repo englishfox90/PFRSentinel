@@ -32,6 +32,11 @@ class _MainWindowLifecycleMixin:
         if monitor is not None:
             monitor.mark(reason, new_regime=new_regime)
 
+    def _resource_telemetry(self) -> dict:
+        """Memory / CPU properties for an analytics event; {} without a monitor."""
+        monitor = getattr(self, 'resource_monitor', None)
+        return monitor.telemetry_properties() if monitor is not None else {}
+
     # =========================================================================
     # COORDINATE HEMISPHERE PROMPT
     # =========================================================================
@@ -174,6 +179,10 @@ class _MainWindowLifecycleMixin:
         from services.shutdown_watchdog import arm_force_exit
         arm_force_exit()
 
+        # Settings edits are written 750 ms after the last one; write any
+        # still pending now, before a teardown step the watchdog may cut short.
+        self.save_config()
+
         self._send_discord_shutdown()
 
         # Stop all timers first to prevent callbacks during shutdown
@@ -257,6 +266,9 @@ class _MainWindowLifecycleMixin:
                 self.meteor_controller.shutdown()
             except Exception:
                 pass
+
+        from services.imaging_conditions import flush_imaging_conditions
+        flush_imaging_conditions()
 
         self.save_config()
 

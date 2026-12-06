@@ -40,6 +40,80 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def _app_logger_reaches_caplog():
+    """Let ``caplog`` see ``app_logger``'s records.
+
+    ``services/logger.py`` sets ``propagate = False`` on the app's stdlib
+    logger so the running app never writes a line twice, but pytest's
+    ``caplog`` handler sits on the root logger, so without this every
+    ``caplog`` assertion on an ``app_logger`` line reads an empty log.
+    """
+    import logging
+    from services.app_config import APP_NAME
+    app_log = logging.getLogger(APP_NAME)
+    previous = app_log.propagate
+    app_log.propagate = True
+    yield
+    app_log.propagate = previous
+
+
+@pytest.fixture(autouse=True)
+def _no_real_analytics(monkeypatch):
+    """No test may send, or queue, a real PostHog event.
+
+    ``capture_event`` sends whenever the developer's (or the CI runner's)
+    config has analytics on, and controller tests reach it through capture
+    start / stop, camera errors and uploads: CI sent real events from
+    2026-11-10 to 11-30 and a local run left "4 event(s) not persisted"
+    (issue #191). Analytics reads as off, the SDK client is disabled, and a
+    call that still reaches the real client fails the test that made it.
+    A test of the analytics helpers patches these back itself.
+    """
+    from services import posthog_service
+
+    reached = []
+    monkeypatch.setattr(posthog_service, "_opted_out", True)
+    monkeypatch.setattr(posthog_service, "_distinct_id", "test-distinct-id")
+    monkeypatch.setattr(posthog_service.posthog, "disabled", True)
+    for name in ("capture", "capture_exception", "flush"):
+        monkeypatch.setattr(posthog_service.posthog, name,
+                            lambda *a, _n=name, **k: reached.append((_n, a, k)))
+    yield reached
+    assert not reached, f"a test reached the real PostHog client: {reached}"
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _allsky_catalogue_epoch_pinned():
+    """Precess the star catalogues to one fixed date, not to today.
+
+    ``services.allsky.catalogs`` precesses each catalogue to the moment it is
+    loaded, which is right for the app and made the synthetic skies in
+    ``tests/allsky_synth.py`` move with the calendar: a star on the edge of
+    the sky circle drops in or out, the seeded jitter after it shifts, and a
+    seed chosen for one outcome gives another.
+    ``test_coherence_rejection_is_logged_once`` passed until 2026-11-29,
+    failed from the 30th and would have passed again around 12 December, on
+    every branch at once. The pinned date is the synthetic nights' own
+    (``allsky_synth.T0``).
+    """
+    from datetime import datetime
+
+    from services.allsky import catalogs
+
+    class _PinnedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 9, 23, 4, 0, 0, tzinfo=tz)
+
+    real = catalogs.datetime
+    catalogs.datetime = _PinnedDatetime
+    try:
+        yield
+    finally:
+        catalogs.datetime = real
+
+
+@pytest.fixture(autouse=True)
 def _allsky_buffer_dumps_in_tmp(tmp_path_factory, monkeypatch):
     """Keep calibration buffer dumps out of the developer's real app-data.
 
@@ -57,6 +131,44 @@ def _allsky_buffer_dumps_in_tmp(tmp_path_factory, monkeypatch):
         return holder[0]
 
     monkeypatch.setattr(app_config, "get_allsky_buffer_dir", _dump_dir)
+
+
+@pytest.fixture(autouse=True)
+def _imaging_conditions_isolated(tmp_path_factory, monkeypatch):
+    """A fresh imaging-conditions feed and store per test, with the learned
+    star baseline kept out of the developer's real app-data: every pipeline
+    test that processes a frame feeds the process-wide singleton."""
+    from services.imaging_conditions import (
+        conditions_history, reset_conditions_store, reset_imaging_conditions_feed,
+        session_state, star_baseline)
+    from services.imaging_conditions.nina_checkin import reset_nina_checkins
+    holder = []
+    events_dir = []
+
+    def _events_path():
+        if not events_dir:
+            events_dir.append(str(tmp_path_factory.mktemp("imaging_conditions_events")))
+        return os.path.join(events_dir[0], "events.json")
+
+    def _path():
+        if not holder:
+            holder.append(str(tmp_path_factory.mktemp("imaging_conditions") / "star_baseline.json"))
+        return holder[0]
+
+    monkeypatch.setattr(star_baseline, "default_baseline_path", _path)
+    monkeypatch.setattr(conditions_history, "default_events_path", _events_path)
+    monkeypatch.setattr(session_state, "default_state_path",
+                        lambda: os.path.join(os.path.dirname(_events_path()),
+                                             "session_state.json"))
+    reset_imaging_conditions_feed()
+    reset_conditions_store()
+    conditions_history.reset_conditions_history()
+    reset_nina_checkins()
+    yield
+    reset_imaging_conditions_feed()
+    reset_conditions_store()
+    conditions_history.reset_conditions_history()
+    reset_nina_checkins()
 
 
 @pytest.fixture

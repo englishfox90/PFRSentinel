@@ -99,7 +99,7 @@ Available when **Enable ML Analysis** is on in the [Image Processing](Image-Proc
 | Token | Description | Example |
 |-------|-------------|---------|
 | `{ROOF_STATUS}` | Roof classifier result with confidence | Open (95%) |
-| `{SKY_CONDITION}` | Clear, Partly Cloudy or Overcast, with confidence | Clear (87%) |
+| `{SKY_CONDITION}` | Clear, Partly Cloudy or Overcast, with how sure the classifier is (not the share of sky covered; see [Imaging Conditions](Imaging-Conditions)) | Clear (87%) |
 | `{STARS_VISIBLE}` | Whether the sky model sees stars | Yes |
 | `{STAR_DENSITY}` | Star density: High (above 0.6), Medium (above 0.3) or Low, with the 0–1 score | High (0.85) |
 

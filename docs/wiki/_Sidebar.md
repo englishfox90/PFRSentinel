@@ -11,6 +11,7 @@
 ### Image
 
 - [Capture Settings](Capture-Settings)
+- [Alpaca Camera](Alpaca-Camera)
 - [Image Processing](Image-Processing)
 - [Overlay Settings](Overlay-Settings)
 - [All-Sky Overlay](All-Sky-Overlay)
@@ -20,6 +21,10 @@
 - [Output Settings](Output-Settings)
 - [Timelapse](Timelapse)
 - [Image Library](Image-Library)
+
+### Automation
+
+- [NINA & ASCOM](NINA-and-ASCOM)
 
 ### App
 
@@ -38,6 +43,7 @@
 ### Integrations
 
 - [NINA Integration](NINA-Integration)
+- [Imaging Conditions](Imaging-Conditions)
 - [Capture Control API](Capture-Control-API)
 - [Web Server API](Web-Server)
 - [Discord Integration](Discord-Integration)

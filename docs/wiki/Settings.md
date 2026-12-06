@@ -9,7 +9,7 @@ The Settings tab holds application-wide options: the accent colour and special t
 | Setting | Default | Description |
 |---------|---------|-------------|
 | **Theme** (accent swatches) | Iris | Six colour swatches (hover one to see its name): **Iris**, **Nebula**, **Aurora**, **Solar**, **Nova**, and **Forest**. The accent colours buttons, switches, the selected navigation item, and other highlights. The change applies immediately. The app always uses its dark theme. |
-| **Theme** (special themes) | Off | The chips after the divider are special themes. **Halloween** changes more than the colour: a pumpkin accent on purple-black backgrounds, card headings in a display font, themed icons in the navigation rail, and spooky versions of the pipeline status animations. Click the chip again to switch it off, or click any accent swatch; your accent comes back as you left it. |
+| **Theme** (special themes) | Off | The chips after the divider are special themes. **Halloween** changes more than the colour: a pumpkin accent on purple-black backgrounds, card headings in a display font, themed icons in the navigation rail, and spooky versions of the pipeline status animations. **Christmas** (new in the next release, not available in version 3.8.0 or earlier) is a Santa-red accent on evergreen backgrounds, card headings in a festive display font, festive icons in the navigation rail and Christmas versions of the status animations. Click the chip again to switch it off, or click any accent swatch; your accent comes back as you left it. |
 
 > **New in the next release** — special themes are not available in version 3.7.6 or earlier.
 
@@ -24,7 +24,7 @@ A special theme only restyles the app window. It never changes your images, over
 | **Enable System Tray** | Off | Run in the background. When on, a PFR Sentinel icon appears in the Windows notification area, closing the main window hides it to the tray instead of quitting, and a launch at Windows logon starts hidden in the tray. When off, closing the window quits the app and a logon launch opens the window normally. |
 | **Start at login** | Off | Launch PFR Sentinel automatically when you log in. On macOS it is also relaunched after a crash. |
 | **Auto-start capture on launch** | On | When PFR Sentinel is launched at login by **Start at login**, begin capturing with the saved camera or watch folder automatically. |
-| **Automatic camera recovery** | On | How hard PFR Sentinel works to get a ZWO camera back after a fault. On: the full [camera recovery](Capture-Settings#camera-recovery) process, including USB resets and an app restart. Off: one plain reconnect, then capture stops until you start it again. New in the next release. |
+| **Automatic camera recovery** | On | How hard PFR Sentinel works to get a camera back after a fault. On: the full [camera recovery](Capture-Settings#camera-recovery) process, including USB resets (ZWO cameras only) and an app restart. For an [Alpaca camera](Alpaca-Camera#when-the-connection-drops) it also retries a start that fails before the first frame. Off: one plain reconnect, then capture stops until you start it again. New in the next release. |
 | **Send Anonymous Usage Data** | On | Share anonymous usage information, error reports, and warning/error log messages with the developer. See [Anonymous Usage Data](#anonymous-usage-data). |
 
 ### System Tray
@@ -51,13 +51,13 @@ With the tray enabled, closing the window does not stop capture or any outputs; 
 
 **macOS.**
 
-> **New in the next release** — not available in version 3.7.9 or earlier.
+Added in version v3.8.0.
 
 The switch adds a login item for your user account (a launchd agent, `~/Library/LaunchAgents/com.pfrsentinel.app.plist`). No administrator password is needed. If PFR Sentinel crashes, macOS starts it again after 30 seconds; quitting it yourself from the menu bar icon or the window is left alone. A change takes effect at your next login, not straight away.
 
 **Linux.**
 
-> **New in the next release** — not available in version 3.7.9 or earlier.
+Added in version v3.8.0.
 
 The switch adds a desktop autostart entry (`~/.config/autostart/pfrsentinel.desktop`), which GNOME, KDE, XFCE and other desktops run when you log in. There is no relaunch after a crash on Linux.
 

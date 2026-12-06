@@ -22,6 +22,7 @@ from services.output_crop import METADATA_KEY as CROP_METADATA_KEY, apply_output
 from services.processor import add_overlays, auto_stretch_image
 from services.sharpening import apply_unsharp_mask
 from services.sky_evidence import compute_sky_evidence
+from services.imaging_conditions import observe_imaging_conditions
 from services.ml_service import get_ml_service, analyze_image_for_tokens
 from services.allsky.overlay_renderer import render_allsky_for_preview as _render_allsky_for_preview
 from .dev_mode_utils import dev_mode_saver, collect_ml_contribution_sample
@@ -76,9 +77,8 @@ class ImageProcessorWorker(QThread):
         # ~37 MB of churn per frame). Owned here, mutated only on this thread.
         self._overlay_image_cache = {}
         # Roof status change tracking for Discord notifications
-        self._confirmed_roof_open = None  # None until first ML result
-        self._pending_roof_open = None
-        self._pending_roof_count = 0
+        from .roof_change_debounce import RoofChangeDebounce
+        self._roof_change = RoofChangeDebounce()
         # ASCOM safety-file write is gated by its own confirmation FSM (Policy A,
         # fail-safe). Kept separate from the Discord FSM above because the safety
         # verdict folds in the confidence gate: only a *confident* Open is
@@ -88,6 +88,8 @@ class ImageProcessorWorker(QThread):
         self._unsafe_result = UNSAFE_RESULT
         from services.alpaca_safety import AlpacaSafetyFeed
         self._alpaca_safety = AlpacaSafetyFeed()
+        from .task_supersession import TaskSupersession
+        self._supersession = TaskSupersession()
 
     def set_calibration_service(self, service):
         """Set calibration service for background accumulation"""
@@ -112,7 +114,8 @@ class ImageProcessorWorker(QThread):
                 
                 if task is None:  # Sentinel to stop
                     break
-                
+                if self._supersession.skip(task, self._queue):
+                    continue
                 self._process_task(task)
                 self._queue.task_done()
 
@@ -146,6 +149,7 @@ class ImageProcessorWorker(QThread):
     def queue_task(self, task: ImageProcessingTask):
         """Queue a processing task"""
         try:
+            self._supersession.stamp(task)
             self._queue.put_nowait(task)
         except queue.Full:
             app_logger.warning("Processing queue full, dropping task")
@@ -426,14 +430,15 @@ class ImageProcessorWorker(QThread):
 
             # Star detection tokens (gated: sun below civil twilight, and roof open if ML enabled)
             try:
-                from services.star_detection import analyze_stars, should_run_star_detection
+                from services.star_detection import analyze_frame_stars, should_run_star_detection
                 if should_run_star_detection(config, metadata):
-                    star_tokens = analyze_stars(raw_array)
+                    star_tokens = analyze_frame_stars(raw_array, metadata)
                     metadata.update(star_tokens)
                 else:
                     metadata.update({'STAR_COUNT': 'N/A', 'FWHM': 'N/A', 'SEEING': 'N/A'})
             except Exception as e:
                 app_logger.debug(f"Star detection skipped: {e}")
+            observe_imaging_conditions(metadata, config, (raw_array.shape[1], raw_array.shape[0]))
 
             del raw_array  # Last use above — release the 76 MB numpy array before overlay rendering
 
@@ -540,25 +545,7 @@ class ImageProcessorWorker(QThread):
 
     def _check_roof_change(self, roof_open: bool, confidence: float, image_path: str):
         """Accumulate consecutive roof readings; fire alert on the 2nd consecutive change."""
-        if self._confirmed_roof_open is None:
-            self._confirmed_roof_open = roof_open
-            return
-
-        if roof_open == self._confirmed_roof_open:
-            self._pending_roof_open = None
-            self._pending_roof_count = 0
-            return
-
-        if self._pending_roof_open == roof_open:
-            self._pending_roof_count += 1
-        else:
-            self._pending_roof_open = roof_open
-            self._pending_roof_count = 1
-
-        if self._pending_roof_count >= 2:
-            self._confirmed_roof_open = roof_open
-            self._pending_roof_open = None
-            self._pending_roof_count = 0
+        if self._roof_change.update(roof_open):
             self._send_roof_alert(roof_open, confidence, image_path)
 
     def _send_roof_alert(self, roof_open: bool, confidence: float, image_path: str):

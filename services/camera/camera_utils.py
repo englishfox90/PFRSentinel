@@ -211,6 +211,20 @@ def _write_dst(src: np.ndarray, dst) -> np.ndarray:
     return src
 
 
+def _passthrough_rgb(raw_data, width, height, bayer_pattern, bit_depth, return_raw16,
+                     dst_rgb8, dst_rgb16):
+    dtype = np.uint16 if bit_depth == 16 else np.uint8
+    if bayer_pattern == 'RGB':
+        img_rgb = np.frombuffer(raw_data, dtype=dtype).reshape((height, width, 3)).copy()
+    else:
+        plane = np.frombuffer(raw_data, dtype=dtype).reshape((height, width))
+        img_rgb = np.repeat(plane[:, :, None], 3, axis=2)
+    if bit_depth == 16:
+        img_rgb_raw16 = _write_dst(img_rgb, dst_rgb16) if return_raw16 else None
+        return _write_dst((img_rgb >> 8).astype(np.uint8), dst_rgb8), img_rgb_raw16
+    return _write_dst(img_rgb, dst_rgb8), None
+
+
 def debayer_raw_image(raw_data, width, height, bayer_pattern='BGGR', bit_depth=8, return_raw16=False,
                       dst_rgb8=None, dst_rgb16=None):
     """
@@ -230,7 +244,14 @@ def debayer_raw_image(raw_data, width, height, bayer_pattern='BGGR', bit_depth=8
         tuple: (img_rgb_uint8, img_rgb_raw16_or_None)
             - img_rgb_uint8: Always uint8 RGB array for display/processing pipeline
             - img_rgb_raw16_or_None: uint16 RGB if bit_depth=16 AND return_raw16=True, else None
+
+    ``'MONO'`` (one plane, grey copied to R=G=B) and ``'RGB'`` (three planes,
+    row-major H*W*3, as an Alpaca SensorType Color camera delivers) are not
+    mosaics and skip the debayer.
     """
+    if bayer_pattern in ('MONO', 'RGB'):
+        return _passthrough_rgb(raw_data, width, height, bayer_pattern, bit_depth,
+                                return_raw16, dst_rgb8, dst_rgb16)
     if bit_depth == 16:
         img_array = np.frombuffer(raw_data, dtype=np.uint16).reshape((height, width))
     else:
@@ -280,31 +301,25 @@ def apply_white_balance(img_rgb, wb_config):
 
     wb_mode = wb_config.get('mode', 'asi_auto')
 
-    try:
-        import cv2
+    if wb_mode == 'gray_world':
+        from services.color_balance import apply_gray_world_robust
+        # RGB in place of the old RGB→BGR→RGB round trip: two full-frame
+        # copies per capture for nothing (issue #191).
+        return apply_gray_world_robust(
+            img_rgb,
+            low_pct=wb_config.get('gray_world_low_pct', 5),
+            high_pct=wb_config.get('gray_world_high_pct', 95),
+            channel_order='rgb',
+        )
 
-        if wb_mode == 'gray_world':
-            from services.color_balance import apply_gray_world_robust
-            img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
-            img_bgr = apply_gray_world_robust(
-                img_bgr,
-                low_pct=wb_config.get('gray_world_low_pct', 5),
-                high_pct=wb_config.get('gray_world_high_pct', 95)
-            )
-            return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
-        elif wb_mode == 'manual' and wb_config.get('apply_software_gains', False):
-            from services.color_balance import apply_manual_gains
-            img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
-            img_bgr = apply_manual_gains(
-                img_bgr,
-                red_gain=wb_config.get('manual_red_gain', 1.0),
-                blue_gain=wb_config.get('manual_blue_gain', 1.0)
-            )
-            return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
-    except ImportError:
-        pass
+    elif wb_mode == 'manual' and wb_config.get('apply_software_gains', False):
+        from services.color_balance import apply_manual_gains
+        return apply_manual_gains(
+            img_rgb,
+            red_gain=wb_config.get('manual_red_gain', 1.0),
+            blue_gain=wb_config.get('manual_blue_gain', 1.0),
+            channel_order='rgb',
+        )
 
     return img_rgb
 

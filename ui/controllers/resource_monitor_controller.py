@@ -20,6 +20,7 @@ from PySide6.QtCore import QObject, QTimer
 from services.logger import app_logger
 from services.resource_monitor import (
     DEFAULT_SAMPLE_INTERVAL_S, MemoryTrace, ResourceMonitor)
+from services.resource_telemetry import ResourceTelemetry
 
 _MB = 1024 * 1024
 
@@ -49,9 +50,12 @@ def buffer_mb(obj) -> float:
 
 class ResourceMonitorController(QObject):
 
-    def __init__(self, main_window, *, interval_s=None, monitor=None, trace=None):
+    def __init__(self, main_window, *, interval_s=None, monitor=None, trace=None,
+                 telemetry=None, send_event=None):
         super().__init__(main_window)
         self._mw = main_window
+        self._telemetry = telemetry or ResourceTelemetry()
+        self._send_event = send_event
         cfg = {}
         try:
             cfg = main_window.config.get('diagnostics', {}) or {}
@@ -92,6 +96,13 @@ class ResourceMonitorController(QObject):
                                 "allocation hotspots follow each resource line")
             else:
                 app_logger.warning("Memory trace requested but tracemalloc could not start")
+        processor = getattr(self._mw, 'image_processor', None)
+        signal = getattr(processor, 'processing_time', None)
+        if signal is not None:
+            try:
+                signal.connect(self._telemetry.record_frame_time)
+            except Exception as e:
+                app_logger.debug(f"Frame-time telemetry not connected: {e}")
         self._timer.start()
         self.mark('startup')
 
@@ -108,6 +119,15 @@ class ResourceMonitorController(QObject):
     def snapshot(self) -> dict:
         """Latest sample as plain data, for the diagnostics bundle. Thread-safe."""
         return self._monitor.snapshot()
+
+    def telemetry_properties(self) -> dict:
+        """Memory / CPU properties for an analytics event (``capture_stopped``,
+        ``app_shutdown``). Never raises."""
+        try:
+            return self._telemetry.build(self._monitor.last_sample, self._app_state())
+        except Exception as e:
+            app_logger.debug(f"Resource telemetry failed: {e}")
+            return {}
 
     # ------------------------------------------------------------------ #
     #  Sampling                                                            #
@@ -130,6 +150,40 @@ class ResourceMonitorController(QObject):
                     app_logger.info(line)
         if report.warning:
             app_logger.warning(report.warning)
+        self._telemetry.observe(report.sample)
+        if report.warning:
+            self._send('memory_growth_detected', report.sample)
+        elif reason is None and self._telemetry.periodic_due():
+            self._send('resources_sampled', report.sample)
+
+    def _send(self, event: str, sample) -> None:
+        try:
+            props = self._telemetry.build(sample, self._app_state())
+            send = self._send_event
+            if send is None:
+                from services.posthog_service import capture_event as send
+            send(event, props)
+        except Exception as e:
+            app_logger.debug(f"Resource telemetry '{event}' failed: {e}")
+
+    def _app_state(self) -> dict:
+        mw = self._mw
+        state = {'capturing': bool(getattr(mw, 'is_capturing', False))}
+        try:
+            from version import __version__
+            state['version'] = __version__
+        except Exception:
+            pass
+        try:
+            state['mode'] = mw.config.get('capture_mode', 'camera')
+            if state['mode'] == 'camera':
+                state['camera_source'] = mw.config.get('camera_source', 'zwo')
+        except Exception:
+            pass
+        count = getattr(mw, 'image_count', None)
+        if isinstance(count, int):
+            state['images_processed'] = count
+        return state
 
     def gauges(self) -> dict:
         out = {}

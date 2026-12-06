@@ -59,6 +59,11 @@ existing sequences:
   view model instead.
 - **Resource dictionaries from every plugin are merged into one scope**, so keys
   must be plugin-prefixed or they collide across plugins.
+- **A `CheckBox`'s `Content` is not shown.** NINA's theme draws a CheckBox as an
+  ON / OFF toggle with no text, so a switch labelled only by `Content` reaches the
+  user as an anonymous toggle (a tester's trigger showed "OFF ON ON … ON" with no
+  names, 2026-11-30). Put a `TextBlock` beside every CheckBox, in a `StackPanel`
+  that carries the tooltip.
 - `Clone()` must copy every `[JsonProperty]`. The sequencer clones on drop, so a
   missed field works when built and loses its value on save/reload.
 - `IValidatable` is `NINA.Sequencer.Validations`, `Issues` is get-only, and
@@ -67,6 +72,35 @@ existing sequences:
   when NINA's background validation timer updates it.
 - `Validate()` runs on a periodic timer for every item. It must not make
   requests, must not block, and must not throw.
+
+## Triggers, waiting and the mount
+
+- **NINA runs triggers between instructions, one at a time.** A trigger that waits in
+  `Execute` holds back every other trigger, the meridian flip included. On 2026-11-29
+  a 27-minute pause started 16 minutes before the flip was due: the mount ran to its
+  limit, stopped tracking, and the sequence exposed untracked for 4.5 hours.
+- **A failed trigger does not stop the next instruction.** `SequenceTrigger.Run`
+  catches `SequenceEntityFailedException`, marks the trigger failed and raises the
+  failure event; the sequencer then runs the exposure anyway. Throwing is a report,
+  never a guard - anything the exposure needs must be in place before the throw.
+- Mount handling lives in `SentinelMountPause` and is opt-in (`ManageMount`). It may
+  stop guiding and tracking and, on resume, slew / centre / guide. It must never park
+  or unpark, and must leave a mount it did not stop alone.
+- The operator's limits are judged in `SentinelConditionsLimits` over Sentinel's
+  `recent_frames` with Sentinel's own `hysteresis` counts, never on one frame. Don't
+  add a plugin-side frame count: the two must move together.
+
+## Checking C# without Windows
+
+A Linux .NET SDK has no WPF build targets, so `dotnet build` of the plugin fails there
+(`Microsoft.NET.Sdk.WindowsDesktop.targets` not found). The C# can still be
+type-checked against the real NINA assemblies: a scratch project outside the repo
+with `<EnableDefaultCompileItems>false`, a `PackageReference` to `NINA.Plugin`, plain
+`<Reference>`s to the `ref/net8.0` DLLs from the `Microsoft.WindowsDesktop.App.Ref`
+NuGet package, and `<Compile Include>` of every `.cs` except `*.xaml.cs`. The pure
+files (`Client/SentinelConditions*.cs`, the evaluator, limits, text, wait) also run
+there from a console `Main`, fed `/conditions` JSON produced by the Python feed.
+XAML is not compiled this way - only the Windows CI build does that.
 
 ## Talking to Sentinel
 

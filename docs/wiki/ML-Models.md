@@ -115,6 +115,12 @@ The roof reading is now corroborated by the frame itself. A frame flagged as sen
 
 The [Meteor Detection](Meteor-Detection) roof check is separate and does not follow this setting or the star check. With ML analysis on, meteor detection pauses whenever the roof is not reported Open, which includes Closed and uncertain (`N/A`) readings, and also when only the sky model loaded. See [Meteor Detection](Meteor-Detection#roof-gate) for details. The roof change notifications, the timelapse roof mode and the ASCOM safety file likewise follow the roof classifier alone.
 
+### Imaging Conditions
+
+> **New in the next release** — not available in version 3.8.0 or earlier.
+
+The roof reading and the sky class feed the [imaging conditions](Imaging-Conditions) verdict the NINA plugin uses to pause a sequence under cloud, in camera and Directory Watch mode alike. Without ML the verdict has no roof reading, so turn off `require_roof_open` if your camera has no roof; see [Imaging Conditions](Imaging-Conditions#settings).
+
 ### Roof Change Notifications
 
 [Discord](Discord-Integration) and [Hermes](Hermes-Notifications) can post a message when the roof opens or closes. A change is only reported after two consecutive frames agree, so a single misread frame doesn't trigger a notification.
@@ -129,12 +135,14 @@ The [Image Library](Image-Library) stores the roof and sky results with each fra
 
 ### ASCOM Safety File (NINA Integration)
 
-PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in ZWO Camera mode only.
+> **New in the next release** — not available in version 3.8.0 or earlier. Both settings are in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier they are in the ML Models card on Image Processing, labelled **ASCOM Safety File** and **File Path**.
+
+PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera) from the next release), not in Directory Watch mode.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| **ASCOM Safety File** | Off | Write roof status to the file. |
-| **File Path** | `%LOCALAPPDATA%\PFRSentinel\RoofStatusFile.txt` | The file NINA monitors. Type a path or use **Browse**. |
+| **ASCOM safety file** | Off | Write roof status to the file. |
+| **File path** | `%LOCALAPPDATA%\PFRSentinel\RoofStatusFile.txt` | The file NINA monitors. Type a path or use **Browse**. |
 
 File format:
 
@@ -164,19 +172,22 @@ Because the file only changes when frames are processed, it can only be as curre
 
 ### Alpaca Safety Monitor
 
-> **New in the next release** — not available in version  or earlier.
+Added in version v3.8.0. From the next release it is set up in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab; in 3.8.0 it is in the ML Models card on Image Processing.
 
-PFR Sentinel can also serve the roof status as an **ASCOM Alpaca SafetyMonitor**, so any Alpaca client can use it directly: NINA (ASCOM Alpaca safety monitor), INDIGO A1 (ASCOM Alpaca Client driver), and others on Windows, macOS or Linux. No file or shared folder is needed. Like the file, it is fed in ZWO Camera mode only.
+PFR Sentinel can also serve the roof status as an **ASCOM Alpaca SafetyMonitor**, so any Alpaca client can use it directly: NINA (ASCOM Alpaca safety monitor), INDIGO A1 (ASCOM Alpaca Client driver), and others on Windows, macOS or Linux. No file or shared folder is needed. Like the file, it is fed in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera) from the next release). If your Alpaca camera's server also uses port 11111, see [Port 11111](Alpaca-Camera#port-11111-and-pfrs-own-safety-monitor).
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| **Alpaca Safety Monitor** | Off | Serve the roof status on the network as an Alpaca device named **PFR Sentinel Roof**. |
+| **Alpaca SafetyMonitor** | Off | Serve the roof status on the network as an Alpaca device named **PFR Sentinel Roof**. Underneath, the card shows the address it listens on ("Listening on 127.0.0.1:11111 …") and how to add it in NINA. |
+| **Safe when** | Roof is open | What the device reports as safe. **Roof is open** follows the roof classifier, with the rules below. **Imaging conditions are OK** follows the [Imaging Conditions](Imaging-Conditions) grade instead: safe only while it reads OK (roof open and a sky worth imaging), unsafe while it is paused, recovering, switched off, or has had no recent frame. With this choice cloud makes NINA's safety triggers fire too, so check what your sequence does when the monitor goes unsafe (park, close the dome) before choosing it. Config key `verdict_source`: `roof` or `imaging_conditions`. |
 
 By default it listens on **this computer only**, at `127.0.0.1:11111`. In a client on the same computer, add the server by hand as `127.0.0.1:11111`.
 
 To share it with other machines, for example NINA on a separate PC, set `bind` to `0.0.0.0` (every network interface) or to one of this computer's addresses under `ml_models.alpaca_safety_monitor` in `config.json`. It then also answers Alpaca discovery (UDP port 32227) on that address, so clients on the network can find it on their own. Anyone who can reach that address can read the roof status and connect or disconnect the device, so only share it on a network you trust. The same config block sets the port, discovery and the staleness limit.
 
-It follows the same fail-safe rules as the file:
+> **New in the next release** — **Safe when** is not available in version 3.8.0 or earlier.
+
+With **Roof is open** it follows the same fail-safe rules as the file:
 
 - **Only a confident Open is safe**, at the same 70% confidence, and only after **two consecutive frames** agree. A Closed reading, a low-confidence reading, or a frame where ML is off or failed all count as unsafe.
 - **Starts unsafe.** It reports unsafe when PFR Sentinel starts and whenever it is switched back on, until two new confident Open frames arrive.
@@ -200,7 +211,7 @@ The models ship with the application and run with ONNX Runtime. They load when y
 | ✗ Error: ... | Something went wrong while checking the models; the start of the error is shown |
 | Disabled | ML analysis is off |
 
-In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models only provide the [overlay tokens](#overlay-tokens): the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
+In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and, from the next release, the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
 
 Development builds can additionally save per-frame calibration data (FITS and JSON files with the model predictions) for retraining. That is a developer tool and is not part of the released application.
 

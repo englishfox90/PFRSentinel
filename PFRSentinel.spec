@@ -242,6 +242,9 @@ added_files = [
     # Heading font for the Halloween special theme (ui/theme/special_themes.py)
     ('assets/fonts/Creepster-Regular.ttf', 'assets/fonts'),
     ('assets/fonts/OFL-Creepster.txt', 'assets/fonts'),
+    # Heading font for the Christmas special theme. Apache 2.0; the licence ships beside it.
+    ('assets/fonts/MountainsofChristmas-Bold.ttf', 'assets/fonts'),
+    ('assets/fonts/Apache-MountainsofChristmas.txt', 'assets/fonts'),
     # ML models (ONNX format for production)
     ('ml/models/roof_classifier_v1.onnx', 'ml/models'),
     ('ml/models/sky_classifier_v1.onnx', 'ml/models'),
@@ -358,6 +361,16 @@ hiddenimports = [
     
     # --- ZWO Camera (optional, fails gracefully) ---
     'zwoasi',
+
+    # --- ASCOM Alpaca camera (imported lazily by session_factory) ---
+    'services.camera.alpaca', 'services.camera.alpaca.alpaca_camera',
+    'services.camera.alpaca.alpaca_capture_frame', 'services.camera.alpaca.alpaca_connection',
+    'services.camera.alpaca.alpaca_device', 'services.camera.alpaca.alpaca_probe',
+    'services.camera.alpaca.alpaca_download', 'services.camera.alpaca.alpaca_shared_camera',
+    'services.camera.alpaca.alpaca_frame_budget', 'services.camera.alpaca.alpaca_static_info',
+    'services.camera.alpaca.alpaca_warnings',
+    # Discovery's per-interface broadcasts (pure Python; picks a backend per OS).
+    'ifaddr', 'ifaddr._shared', 'ifaddr._win32', 'ifaddr._posix',
     
     # --- Package management (Python 3.13 compatibility) ---
     'importlib.metadata', 'importlib.resources',

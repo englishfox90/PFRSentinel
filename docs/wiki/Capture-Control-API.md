@@ -6,25 +6,25 @@ The Capture Control API lets other programs on the observatory PC start and stop
 
 ## Enabling It
 
-Both switches are in the **Web Server** card of the [Output Settings](Output-Settings) tab:
+> **New in the next release** — not available in version 3.8.0 or earlier. **Enable Capture Control API** and the **API Token** move to the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier both switches are in the **Web Server** card of the Output tab.
 
-1. Turn on **Enable Web Server**.
-2. Turn on **Enable Capture Control API**.
+1. Turn on **Enable Web Server** in the **Web Server** card of the [Output Settings](Output-Settings) tab.
+2. Turn on **Enable Capture Control API** in the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab.
 
-The control routes only work while the web server is running. If you turn control on with the web server off, Sentinel warns: "Capture control needs the web server — enable it above." Changes take effect immediately on a running server; no restart is needed.
+The control routes only work while the web server is running. If you turn control on with the web server off, Sentinel warns: "Capture control needs the web server — turn it on in Output → Web Server.", and the Control API card says so until you do. Changes take effect immediately on a running server; no restart is needed.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | **Enable Capture Control API** | Off | Turns the control routes on. With it off, every control request is refused with `control_disabled`. |
 | **API Token** | (empty until first enabled) | The bearer token clients must send. Generated automatically the first time you enable the API. |
 
-When control is on, the API reference served by Sentinel at `/docs` (the **Open API Docs** link in the same card) and the machine-readable spec at `/openapi.json` include the control routes. When it is off, they are left out.
+When control is on, the API reference served by Sentinel at `/docs` (the **Open API Docs** link in the Web Server card) and the machine-readable spec at `/openapi.json` include the control routes. When it is off, they are left out.
 
 ---
 
 ## The API Token
 
-The **API Token** row shows the token masked, with three buttons:
+The **API Token** row shows the token masked, with three buttons. From the next release **Copy** and **Regenerate** are icon buttons beside **Show**: hover them for "Copy the token" and "Make a new token (the old one stops working)".
 
 | Button | What it does |
 |--------|--------------|
@@ -76,8 +76,9 @@ The control routes live under `/capture` by default. The base path can be change
 | `POST` | `/capture/stop` | Stop capture. |
 | `GET` | `/capture` | Current capture state plus a readiness flag, without issuing a command. |
 | `POST` | `/nina/target` | Report the target your imaging rig is on, for the all-sky overlay (see [below](#post-ninatarget)). Added in version v3.7.9. |
+| `GET` | `/conditions` | Whether the sky is good enough to image, with the reasons and measurements. See [Imaging Conditions](Imaging-Conditions#reading-it-from-a-script). New in the next release. |
 
-All of them need the `Authorization: Bearer <token>` header. A query string on the path is ignored on every route. A trailing slash is ignored only on the `POST` routes, so `POST /capture/start/` works but `GET /capture/` returns `404`. A `POST` to any other path returns `404`. `/nina/target` is a fixed path: it does not move with `webserver_control_path`.
+All of them need the `Authorization: Bearer <token>` header. A query string on the path is ignored on every route. A trailing slash is ignored only on the `POST` routes, so `POST /capture/start/` works but `GET /capture/` returns `404`. A `POST` to any other path returns `404`. `/nina/target` and `/conditions` are fixed paths: they do not move with `webserver_control_path`.
 
 ---
 
@@ -264,6 +265,7 @@ These blocks appear in `GET /capture` and in the unauthenticated `GET /status` (
 | Field | Type | Description |
 |-------|------|-------------|
 | `mode` | string | `camera`, `watch`, or `idle` (not capturing). |
+| `camera_source` | string | Which camera camera mode uses: `zwo` (a ZWO camera over USB) or `alpaca` (an [Alpaca camera](Alpaca-Camera) on the network); `null` when `mode` is `watch` or `idle`. `mode` still reads `camera` for both. New in the next release. |
 | `enabled` | boolean | Whether capture is enabled. Stays true while the camera is recovering. |
 | `running` | boolean | Whether capture is producing frames right now. |
 | `state` | string | `capturing`, `waiting`, `recovering`, `outside_window`, `stopped` or `error`. `waiting` is only reported in headless mode, between frames. `calibrating` appears in the API reference but is never reported. |
@@ -320,9 +322,9 @@ Rejected requests return JSON with a machine-readable `code`. Branch on `code`, 
 |------|--------|-------|-----|
 | 400 | `bad_request` | Body is not valid UTF-8 JSON, not an object, `wait` is not a boolean, `timeout` is not a number between 1 and 300, a `/nina/target` field is missing or out of range, or `Content-Length` is invalid. The `error` text names the field. | Fix the request. |
 | 413 | `body_too_large` | Body larger than 4096 bytes. | Send only the documented fields. |
-| 401 | `unauthorized` | Token missing, malformed (not `Bearer <token>`) or wrong. | Copy the current token from the Output tab. |
+| 401 | `unauthorized` | Token missing, malformed (not `Bearer <token>`) or wrong. | Copy the current token from the NINA & ASCOM tab (the Output tab in 3.8.0 and earlier). |
 | 403 | `host_not_allowed` | `Host` header not on the allow-list. | Call from the same machine, or see [Host allow-list](#host-allow-list). |
-| 503 | `control_disabled` | **Enable Capture Control API** is off. | Turn it on in the Output tab. |
+| 503 | `control_disabled` | **Enable Capture Control API** is off. | Turn it on in the NINA & ASCOM tab (the Output tab in 3.8.0 and earlier). |
 | 503 | `control_unavailable` | Control is on and the token is valid, but Sentinel's capture controls aren't connected to the server (this shouldn't happen). Capture commands only; `/nina/target` never returns it. | Restart Sentinel. |
 | 500 | `internal_error` | Unexpected error inside Sentinel. | Check Sentinel's [Logs](Logs). |
 

@@ -1,6 +1,6 @@
 # Timelapse
 
-The **Timelapse** tab records a video of each night from the frames PFR Sentinel captures. Every captured frame inside the recording window becomes one frame of the video, which is encoded as it goes, so there is no long render at the end of the night. Timelapse is designed for **ZWO Camera** capture mode. When **Directory Watch** mode is selected, the tab shows the notice "Timelapse recording is only available in Camera (ZWO) capture mode."
+The **Timelapse** tab records a video of each night from the frames PFR Sentinel captures. Every captured frame inside the recording window becomes one frame of the video, which is encoded as it goes, so there is no long render at the end of the night. Timelapse is designed for camera capture: **ZWO Camera** mode, or **Alpaca Camera** mode from the next release. When **Directory Watch** mode is selected, the tab shows the notice "Timelapse recording is only available in Camera capture mode." (In version 3.8.0 and earlier the notice ends "in Camera (ZWO) capture mode".)
 
 Timelapse recording needs ffmpeg, a free video encoder. If ffmpeg isn't found, the tab shows an install card instead of the recording settings.
 
@@ -77,7 +77,7 @@ Recording follows the roof state from the roof classifier. Turn on **Enable ML A
 - **Sunset / Sunrise** and **Fixed Times** produce one video per window. An overnight window is not split at midnight.
 - **Always On** starts a new video at local noon, so each video holds one whole night, from noon to noon. A video that starts after midnight (after a restart, say) is named after the evening the night began.
 
-  > **New in the next release** — not available in version 3.7.9 or earlier. In 3.7.9 and earlier, **Always On** started a new video at midnight, which split each night into two files.
+  > Added in version v3.8.0. In 3.7.9 and earlier, **Always On** started a new video at midnight, which split each night into two files.
 - **Roof Open** starts a new video each time the roof opens.
 
 ---

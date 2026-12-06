@@ -401,7 +401,11 @@ def main():
     from services.shutdown_watchdog import arm_force_exit
     arm_force_exit(10.0)
 
-    capture_event('app_shutdown')
+    try:
+        shutdown_props = window._resource_telemetry()
+    except Exception:
+        shutdown_props = {}
+    capture_event('app_shutdown', shutdown_props)
     # Best-effort flush — don't let a slow network stall the exit.
     from services.posthog_logs import shutdown_posthog_logs
 
