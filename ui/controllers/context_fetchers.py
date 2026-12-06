@@ -71,6 +71,22 @@ def fetch_roof_state(nina_url="http://localhost:1888"):
         return {'available': False, 'reason': str(e)}
 
 
+def temperature_in_celsius(value, units):
+    """OpenWeatherMap returns temperature in the configured units; the
+    calibration field is named and consumed (dew point) as Celsius."""
+    if value is None:
+        return None
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    if units == 'imperial':
+        return round((value - 32.0) * 5.0 / 9.0, 2)
+    if units == 'standard':
+        return round(value - 273.15, 2)
+    return value
+
+
 def fetch_weather_context():
     """
     Fetch current weather data for calibration.
@@ -109,7 +125,8 @@ def fetch_weather_context():
             'available': True,
             'source': 'openweathermap',
             # Temperature
-            'temperature_c': weather_data.get('temp_raw'),
+            'temperature_c': temperature_in_celsius(
+                weather_data.get('temp_raw'), weather_config.get('units', 'metric')),
             'feels_like': weather_data.get('feels_like'),
             # Conditions
             'condition': weather_data.get('condition'),

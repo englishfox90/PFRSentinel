@@ -11,7 +11,9 @@ from datetime import datetime
 from PySide6.QtCore import QThread, Signal
 
 from services.logger import app_logger
-from .ai_labeler import label_lum_frame, build_context_from_cal
+from .ai_label_cost import CostTally
+from .ai_labeler import (CREDENTIALS_HINT, build_context_from_cal, is_credentials_error,
+                         label_lum_frame)
 from .calibration_store import load_calibration, update_calibration
 
 DEFAULT_WORKERS = 6
@@ -49,6 +51,8 @@ class AiLabelWorker(QThread):
         self.model = model
         self.workers = max(1, workers)
         self._cancel = False
+        self._credentials_error = ""
+        self.tally = CostTally()
 
     def cancel(self):
         self._cancel = True
@@ -57,7 +61,15 @@ class AiLabelWorker(QThread):
         if self._cancel:
             raise RuntimeError("cancelled")
         context = build_context_from_cal(load_calibration(job["cal_path"])) if self.use_hints else None
-        result = label_lum_frame(job["lum_path"], context, model=self.model)
+        try:
+            result = label_lum_frame(job["lum_path"], context, model=self.model)
+        except Exception as e:
+            if is_credentials_error(e):
+                # Every other frame would fail the same way; stop before the
+                # queued jobs run (they fail in microseconds, faster than the poll).
+                self._cancel = True
+                self._credentials_error = f"{e}\n\n{CREDENTIALS_HINT}"
+            raise
         result["suggested_at"] = datetime.now().isoformat()
         result["hints_used"] = bool(self.use_hints)
         store_ai_suggestion(job["cal_path"], result)
@@ -83,9 +95,11 @@ class AiLabelWorker(QThread):
                     try:
                         result = fut.result()
                         labelled += 1
+                        self.tally.add(result.get("usage"))
                         self.frame_done.emit(ts)
                         roof = "OPEN" if result["roof_open"] else "CLOSED"
-                        self.progress.emit(done_count, total, f"{ts}: roof {roof}")
+                        self.progress.emit(done_count, total,
+                                           f"{ts}: roof {roof} · ${self.tally.cost_usd:.4f}")
                     except Exception as e:
                         failed += 1
                         last_error = str(e)
@@ -96,4 +110,5 @@ class AiLabelWorker(QThread):
             # pool's own threads and still store their result (locked, atomic).
             pool.shutdown(wait=not self._cancel, cancel_futures=True)
 
-        self.completed.emit(labelled, failed, last_error)
+        app_logger.info(f"AI pre-label run: {self.tally.summary()}")
+        self.completed.emit(labelled, failed, self._credentials_error or last_error)
