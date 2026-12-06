@@ -364,6 +364,7 @@ under the heading; the tag-time agent removes those notes once the feature ships
 | `test_settings.py` | 11 | `config` — JSON save/load, merge, defaults |
 | `test_webserver.py` | 13 | `web_output` — HTTP server, ETag, status JSON (`requires_network`) |
 | `test_ml_classifiers.py` | 6 | `ml.roof_classifier` / `ml.sky_classifier` + the dev-only `ui/controllers/ml_prediction.py` loader — ONNX load + inference smoke tests (`requires_ml_models`) |
+| `test_posthog_service.py` | 11 | `posthog_service` — the client is built on first use, never at import; no test can send an event (autouse `_analytics_disabled` in `conftest.py`: opted out, recorder client, real `posthog.Client` construction fails the test even when swallowed); opted in through `analytics_client`: `capture_event` / `capture_error` payloads with the install id, opt-out stops events and disables the client, built once, a failing client never raises |
 | `test_api_auth.py` | 43 | `api_auth` — bearer compare, Host allow-list, token minting, redaction |
 | `test_api_control.py` | 51 | `api_control` — command validation, idempotency, `wait` semantics, OpenAPI catalog |
 | `test_web_control.py` | 33 | `web_control` — control routes, auth matrix, no-CORS regression guard |

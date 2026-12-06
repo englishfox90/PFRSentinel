@@ -30,6 +30,11 @@ real display still wins locally). Don't re-set it per file.
 - ZWO SDK calls — use `unittest.mock` or fixtures from `tests/conftest.py`
 - Filesystem operations should use the `tmp_path` fixture, not project dirs
 
+- Analytics: nothing to do. An autouse fixture in `tests/conftest.py` keeps every
+  test opted out of PostHog and fails any test that constructs the real client.
+  To test what the helpers send, take the `analytics_client` fixture: analytics
+  on, delivered to a recorder (`.captured`). Don't patch `capture_event` per file.
+
 ## What NOT to mock
 - The `config` module — use a temp config file via `tmp_path` and pass paths in.
 - The processor — exercise it with real PIL images (small ones).

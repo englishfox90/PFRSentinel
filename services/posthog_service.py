@@ -6,8 +6,9 @@ Each installation gets a random anonymous UUID stored in config.
 No personal data is collected — just a stable ID to correlate events.
 Users can opt out via Settings > System > "Send anonymous usage data".
 """
-import uuid
+import threading
 import traceback
+import uuid
 from posthog import Posthog
 from .config import Config
 from .logger import app_logger
@@ -16,35 +17,48 @@ from .logger import app_logger
 PROJECT_API_KEY = 'phc_yZQPicEvLtuwo4ws6uMCX2RuLc23fsJVbrh7PdSBggyt'
 POSTHOG_HOST = 'https://us.i.posthog.com'
 
-posthog = Posthog(
-    project_api_key=PROJECT_API_KEY,
-    host=POSTHOG_HOST,
-    enable_exception_autocapture=True,
-)
-
-# Patch exception autocapture to use our stored distinct_id instead of random UUIDs.
-# The SDK generates a new uuid4() for each autocaptured exception when no distinct_id
-# is set, which creates orphan persons in PostHog.
-_original_capture_exception = posthog.capture_exception
-
-def _patched_capture_exception(exception, **kwargs):
-    if 'distinct_id' not in kwargs or kwargs['distinct_id'] is None:
-        kwargs['distinct_id'] = get_distinct_id()
-    return _original_capture_exception(exception, **kwargs)
-
-posthog.capture_exception = _patched_capture_exception
-
+_client = None
+_client_lock = threading.Lock()
 _distinct_id = None
 _opted_out = None
 
-# Respect opt-out at import time (disables autocapture too)
-def _init_opt_out():
-    config = Config()
-    config.load()
-    if not config.get('analytics_enabled', True):
-        posthog.disabled = True
 
-_init_opt_out()
+def _build_client():
+    """Construct the real PostHog client. Called once, on first use.
+
+    Deferred rather than done at import: constructing it installs exception
+    autocapture hooks and starts a sender that flushes at exit, so importing
+    this module (as tests and tools do) must not be enough to send anything.
+    """
+    client = Posthog(
+        project_api_key=PROJECT_API_KEY,
+        host=POSTHOG_HOST,
+        enable_exception_autocapture=True,
+    )
+
+    # The SDK generates a new uuid4() for each autocaptured exception when no
+    # distinct_id is set, which creates orphan persons in PostHog.
+    original_capture_exception = client.capture_exception
+
+    def _capture_exception_with_install_id(exception, **kwargs):
+        if kwargs.get('distinct_id') is None:
+            kwargs['distinct_id'] = get_distinct_id()
+        return original_capture_exception(exception, **kwargs)
+
+    client.capture_exception = _capture_exception_with_install_id
+    return client
+
+
+def get_client():
+    """The process-wide PostHog client, built on first use with the opt-out
+    applied (so autocapture stays off for an opted-out install)."""
+    global _client
+    with _client_lock:
+        if _client is None:
+            client = _build_client()
+            client.disabled = not is_enabled()
+            _client = client
+        return _client
 
 
 def is_enabled():
@@ -61,7 +75,8 @@ def set_enabled(enabled: bool):
     """Update the opt-out state. Called when the user toggles the setting."""
     global _opted_out
     _opted_out = not enabled
-    posthog.disabled = not enabled
+    if _client is not None:
+        _client.disabled = not enabled
 
 
 def get_distinct_id():
@@ -84,7 +99,7 @@ def capture_event(event: str, properties: dict = None):
     if not is_enabled():
         return
     try:
-        posthog.capture(
+        get_client().capture(
             distinct_id=get_distinct_id(),
             event=event,
             properties=properties or {},

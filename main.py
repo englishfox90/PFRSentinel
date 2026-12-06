@@ -41,7 +41,7 @@ from qfluentwidgets import SplashScreen, FluentIcon
 from ui.main_window import MainWindow
 from ui.theme import apply_theme
 from services.logger import app_logger
-from services.posthog_service import posthog, get_distinct_id, capture_event, is_enabled as posthog_enabled
+from services.posthog_service import get_client as get_posthog_client, get_distinct_id, capture_event, is_enabled as posthog_enabled
 from version import __version__
 from services.app_config import APP_DISPLAY_NAME, APP_SUBTITLE
 
@@ -152,6 +152,9 @@ def _platform_name():
 
 def main():
     """Launch PFR Sentinel with PySide6 Fluent UI"""
+    # Before the crash handlers, as when the client was built at import: the
+    # SDK's autocapture hooks go in first and ours replace them.
+    posthog = get_posthog_client()
     _install_crash_handlers()
 
     # Parse command line arguments

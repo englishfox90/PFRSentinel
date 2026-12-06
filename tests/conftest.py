@@ -39,6 +39,101 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+# Every construction of the real PostHog client, with the stack that made it.
+# The real client sends whatever it queues from a background thread and again
+# at exit, so building one in a test is enough to put CI events in the app's
+# analytics (2026-11-10 to 11-30). Armed at conftest import, before any test
+# module is collected, so an import-time construction is caught too.
+_REAL_POSTHOG_CLIENTS = []
+
+
+def _arm_real_posthog_client_tripwire():
+    import traceback
+
+    from posthog.client import Client
+
+    def _refuse(self, *args, **kwargs):
+        _REAL_POSTHOG_CLIENTS.append("".join(traceback.format_stack(limit=12)))
+        raise RuntimeError(
+            "A test constructed the real PostHog client; analytics are "
+            "replaced by the `analytics_client` fixture in tests/conftest.py")
+
+    Client.__init__ = _refuse
+
+
+_arm_real_posthog_client_tripwire()
+
+
+class FakeAnalyticsClient:
+    """Stands in for ``posthog.Posthog``: records instead of sending."""
+
+    def __init__(self):
+        self.disabled = False
+        self.captured = []
+        self.person_updates = []
+
+    def capture(self, distinct_id=None, event=None, properties=None, **kwargs):
+        self.captured.append({'distinct_id': distinct_id, 'event': event,
+                              'properties': dict(properties or {})})
+
+    def capture_exception(self, exception, **kwargs):
+        self.captured.append({'distinct_id': kwargs.get('distinct_id'),
+                              'event': '$exception', 'exception': exception})
+
+    def set(self, distinct_id=None, properties=None, **kwargs):
+        self.person_updates.append(('set', distinct_id, dict(properties or {})))
+
+    def set_once(self, distinct_id=None, properties=None, **kwargs):
+        self.person_updates.append(('set_once', distinct_id, dict(properties or {})))
+
+    def flush(self, *args, **kwargs):
+        pass
+
+    def shutdown(self, *args, **kwargs):
+        pass
+
+
+def _install_fake_analytics(monkeypatch, *, enabled):
+    from services import posthog_service
+    fake = FakeAnalyticsClient()
+    monkeypatch.setattr(posthog_service, "_build_client", lambda: fake)
+    monkeypatch.setattr(posthog_service, "_client", None)
+    monkeypatch.setattr(posthog_service, "_opted_out", not enabled)
+    # get_distinct_id() would otherwise mint one into the developer's real
+    # config.json on first use.
+    monkeypatch.setattr(posthog_service, "_distinct_id", "test-install-id")
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def _analytics_disabled(monkeypatch):
+    """No test sends or queues an analytics event.
+
+    Analytics read as opted out, so ``capture_event`` / ``capture_error`` and
+    the log forwarder return before reaching a client, and the client factory
+    hands back a recorder in case anything asks for one regardless. A test of
+    the helpers themselves opts in with the ``analytics_client`` fixture.
+    """
+    _install_fake_analytics(monkeypatch, enabled=False)
+    del _REAL_POSTHOG_CLIENTS[:]
+    yield
+    if _REAL_POSTHOG_CLIENTS:
+        stacks = "\n".join(_REAL_POSTHOG_CLIENTS)
+        del _REAL_POSTHOG_CLIENTS[:]
+        pytest.fail("The real PostHog client was constructed during this test:\n"
+                    + stacks, pytrace=False)
+
+
+@pytest.fixture
+def analytics_client(monkeypatch):
+    """Analytics switched on for this test, delivered to a recorder.
+
+    Returns the ``FakeAnalyticsClient`` that ``posthog_service.get_client()``
+    builds, so a test can assert on what the helpers would have sent.
+    """
+    return _install_fake_analytics(monkeypatch, enabled=True)
+
+
 @pytest.fixture(autouse=True)
 def _app_logger_reaches_caplog():
     """Let ``caplog`` see ``app_logger``'s records.

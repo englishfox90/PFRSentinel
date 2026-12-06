@@ -120,7 +120,7 @@ def render(out_dir):
     app = QApplication.instance() or QApplication([])
     app.setFont(QFont("Segoe UI", 10))
     from services import posthog_service
-    posthog_service.posthog.disabled = True
+    posthog_service.set_enabled(False)
     posthog_service.capture_event = lambda *a, **k: None
     posthog_service.capture_error = lambda *a, **k: None
     from ui.main_window import MainWindow
