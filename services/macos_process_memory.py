@@ -36,7 +36,6 @@ class _TaskVmInfo(ctypes.Structure):
         ("region_count", ctypes.c_int32),
         ("page_size", ctypes.c_int32),
         ("resident_size", ctypes.c_uint64),
-        ("resident_size_compressed", ctypes.c_uint64),
         ("resident_size_peak", ctypes.c_uint64),
         ("device", ctypes.c_uint64),
         ("device_peak", ctypes.c_uint64),
