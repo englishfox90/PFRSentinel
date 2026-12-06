@@ -15,10 +15,13 @@ darwin_only = pytest.mark.skipif(sys.platform != 'darwin', reason="Mach task_inf
 
 
 def test_struct_matches_the_kernels_revision_1_layout():
-    # TASK_VM_INFO_REV1_COUNT is 40 natural_t; phys_footprint sits at byte 152.
-    assert mpm._TaskVmInfo.phys_footprint.offset == 152
-    assert ctypes.sizeof(mpm._TaskVmInfo) == 160
-    assert mpm._COUNT_REV1 == 40
+    # <mach/task_info.h>: TASK_VM_INFO_REV1_COUNT is 38 natural_t, phys_footprint
+    # at byte 144, resident_size_peak straight after resident_size. An invented
+    # field here shifted every later read by 8 bytes (peak 0, footprint unread).
+    assert mpm._TaskVmInfo.resident_size_peak.offset == 24
+    assert mpm._TaskVmInfo.phys_footprint.offset == 144
+    assert ctypes.sizeof(mpm._TaskVmInfo) == 152
+    assert mpm._COUNT_REV1 == 38
 
 
 def test_reads_nothing_off_macos(monkeypatch):
