@@ -55,6 +55,9 @@ def get_process_memory() -> Optional[dict]:
 
     if sys.platform == 'win32':
         return _win32_process_memory()
+    if sys.platform == 'darwin':
+        from .macos_process_memory import read_task_vm_info
+        return read_task_vm_info()
     return _proc_status_memory()
 
 
