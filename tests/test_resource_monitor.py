@@ -207,7 +207,7 @@ def test_snapshot_is_plain_json_data(fake):
 
 def test_get_process_memory_reads_real_counters():
     info = performance.get_process_memory()
-    if sys.platform not in ('win32', 'linux'):
+    if sys.platform not in ('win32', 'linux', 'darwin'):
         pytest.skip("no cheap counter source on this platform")
     assert info is not None
     assert set(info) == {'working_set_mb', 'peak_working_set_mb', 'private_mb', 'page_faults'}
