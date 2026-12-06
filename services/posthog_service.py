@@ -79,6 +79,18 @@ def get_distinct_id():
     return _distinct_id
 
 
+def _common_properties() -> dict:
+    """Version and OS on every event: error_captured carried neither, so a
+    memory error could not be tied to a build or a platform (issue #191)."""
+    import sys
+    try:
+        from version import __version__
+    except Exception:
+        __version__ = None
+    props = {'app_version': __version__, 'os': sys.platform}
+    return {k: v for k, v in props.items() if v}
+
+
 def capture_event(event: str, properties: dict = None):
     """Send an analytics event. Silently swallows errors to never affect the app."""
     if not is_enabled():
@@ -87,7 +99,7 @@ def capture_event(event: str, properties: dict = None):
         posthog.capture(
             distinct_id=get_distinct_id(),
             event=event,
-            properties=properties or {},
+            properties={**_common_properties(), **(properties or {})},
         )
     except Exception:
         app_logger.debug(f"PostHog event '{event}' failed (non-critical)")
