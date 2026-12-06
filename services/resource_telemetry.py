@@ -18,6 +18,7 @@ Pure and clock-injectable: the caller (``ResourceMonitorController``) owns
 the cadence and does the sending.
 """
 import os
+import platform
 import sys
 import threading
 import time
@@ -62,6 +63,21 @@ def system_memory_mb() -> Optional[float]:
         return None
 
 
+def os_properties() -> dict:
+    """OS name, release, build and CPU architecture — what tells a Windows 11
+    25H2 mini PC from a Mac when a memory report comes in."""
+    props = {'platform': sys.platform}
+    try:
+        props['os_release'] = platform.release()          # '11', '24.1.0', '6.8.0-…'
+        props['os_build'] = platform.version()            # '10.0.26200', Darwin kernel text
+        props['arch'] = platform.machine()                # 'AMD64', 'arm64', 'x86_64'
+        if sys.platform == 'darwin':
+            props['macos_version'] = platform.mac_ver()[0]  # '15.2'
+    except Exception:
+        pass
+    return {k: v for k, v in props.items() if v}
+
+
 def _rounded(value, digits=0):
     if value is None or (isinstance(value, (int, float)) and value < 0):
         return None
@@ -82,6 +98,7 @@ class ResourceTelemetry:
         self._interval_s = float(interval_s)
         self._ram_mb = system_ram_mb()
         self._cpu_count = int(cpu_count or os.cpu_count() or 1)
+        self._os = os_properties()
 
         self._lock = threading.Lock()
         self._last_sent: Optional[float] = None
@@ -125,7 +142,7 @@ class ResourceTelemetry:
             'uptime_h': round((now - self._started) / 3600.0, 2),
             'system_ram_mb': _rounded(self._ram_mb),
             'cpu_count': self._cpu_count,
-            'platform': sys.platform,
+            **self._os,
         }
         if sample is not None:
             private = sample.private_mb

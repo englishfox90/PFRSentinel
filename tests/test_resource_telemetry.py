@@ -96,6 +96,15 @@ def test_unknown_counters_are_left_out(telemetry):
     assert 'uptime_h' in telemetry.build(None)
 
 
+def test_os_is_named(telemetry):
+    import platform
+    import sys
+    props = telemetry.build(_sample())
+    assert props['platform'] == sys.platform
+    assert props['os_release'] == platform.release()
+    assert props['arch'] == platform.machine()
+
+
 def test_system_memory_is_read_on_this_machine():
     ram = system_memory_mb()
     assert ram is None or ram > 256
