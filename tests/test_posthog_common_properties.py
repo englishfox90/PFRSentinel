@@ -21,3 +21,15 @@ def test_nothing_sent_when_disabled(monkeypatch):
     monkeypatch.setattr(ps, 'is_enabled', lambda: False)
     monkeypatch.setattr(ps.posthog, 'capture', lambda **kw: (_ for _ in ()).throw(AssertionError))
     ps.capture_event('thing_happened')
+
+
+def test_the_suite_never_reaches_the_real_client(_no_real_analytics):
+    """The conftest guard: analytics reads as off and the SDK is stubbed, so
+    the controller paths that send events (capture stop, camera errors,
+    uploads) send nothing from a test run."""
+    assert ps.is_enabled() is False
+    assert ps.posthog.disabled is True
+    ps.capture_event('capture_stopped', {'mode': 'camera'})
+    ps.capture_error(RuntimeError('boom'), context='camera_start')
+    assert _no_real_analytics == []
+    assert ps.get_distinct_id() == 'test-distinct-id'
