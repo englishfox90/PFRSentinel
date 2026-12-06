@@ -158,3 +158,35 @@ def test_static_card_does_not_light_up_under_the_pointer(qapp):
     QTest.mouseRelease(static, Qt.LeftButton, Qt.NoModifier, QPoint(100, 40))
     host.close()
     host.deleteLater()
+
+
+def test_a_closed_card_in_a_column_is_only_its_header(qapp):
+    """A settings column shares spare height among Preferred widgets, so every
+    closed card grew into a tall empty box under its header (macOS dev build).
+    Closed it keeps the header's height; open it takes its content's."""
+    host = QWidget()
+    lay = QVBoxLayout(host)
+    cards = []
+    for n in range(3):
+        c = CollapsibleCard(f"Card {n}", mdi('web'))
+        c.add_widget(QLabel("a row of content"))
+        lay.addWidget(c)
+        cards.append(c)
+    lay.addStretch()
+    host.resize(600, 700)
+    host.show()
+    qapp.processEvents()
+    try:
+        heights = [c.height() for c in cards]
+        assert heights == [c.header.sizeHint().height()] * 3
+        cards[1].set_expanded(True)
+        qapp.processEvents()
+        assert cards[1].height() > cards[1].header.height()
+        assert cards[0].height() == heights[0]
+        cards[1].set_expanded(False)
+        qapp.processEvents()
+        assert cards[1].height() == heights[1]
+    finally:
+        host.close()
+        host.deleteLater()
+        qapp.sendPostedEvents(None, QEvent.Type.DeferredDelete)
