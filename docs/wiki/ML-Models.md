@@ -16,7 +16,7 @@ Decides whether the roof is open or closed from the pier camera image.
 |----------|-------|
 | Input | Frame reduced to 128x128 greyscale, plus 4 context values |
 | Output | Open or Closed, with a confidence percentage |
-| Accuracy | 99.8% on a held-out test set of 1,120 frames, and 327 of 327 on frames added after the June model (September 27, 2026 model) |
+| Accuracy | 99.9% on a held-out test set of 1,469 frames from three cameras; 349 of 350 on test frames added since the September 27, 2026 model (December 5, 2026 model) |
 
 Alongside the image, the model uses:
 
@@ -39,7 +39,7 @@ Assesses the sky. It only runs when the roof classifier reports Open, because wi
 |----------|-------|
 | Input | Frame reduced to 384x384 greyscale, plus 6 context values |
 | Output | Sky condition, whether stars are visible, star density, whether the moon is visible |
-| Accuracy (sky condition) | 93.2% overall on a held-out test set of 340 frames: Clear 95.4% (269 of 282), Partly Cloudy 39 of 47, Overcast 9 of 11; 86.0% on the 93 test frames added after the June model (September 27, 2026 model) |
+| Accuracy (sky condition) | 90.3% overall on a held-out test set of 472 frames from three cameras: Clear 95.5% (360 of 377), Partly Cloudy 55 of 79, Overcast 11 of 16; 88.7% on the 141 test frames added since the September 27, 2026 model, against 75.2% for that model (December 5, 2026 model) |
 
 > **New in the next release** — not available in version 3.7.7 or earlier.
 >
@@ -67,10 +67,14 @@ Non-square frames are centre-cropped to a square before they are reduced, so the
 
 ## Accuracy and Limitations
 
-- **Trained on one observatory.** Both models were trained on frames from a single pier camera (a ZWO ASI676MC with square frames). Other cameras, lenses, fields of view and enclosures may give noticeably different results. Watch the predictions for a few nights before relying on them.
+- **Trained on three pier cameras.** Both models were trained on frames from a ZWO ASI676MC (square frames) and two community rigs with wide frames, a ZWO ASI662MC and a ZWO ASI678MC. Other cameras, lenses, fields of view and enclosures may give noticeably different results. Watch the predictions for a few nights before relying on them.
+
+  > **New in the next release** — not available in version 3.8.0 or earlier.
+  >
+  > The December 5, 2026 models add the ASI662MC and ASI678MC rigs. The September model had never seen an ASI678MC and read most of its closed-roof frames as open; the new roof model gets 91 of 92 of that camera's test frames right, against 69 for the September model.
 - **Overexposure hurts roof detection.** In testing, the roof classifier's remaining errors were overexposed frames, typically bright daytime frames with the roof open. Bright moonlight on its own was not a significant cause of errors.
 - **Moonlit clear nights can read as Partly Cloudy.** Moon glow and twilight wash out the sky in a way that looks like thin cloud. Much of the training data carries the same ambiguity, so treat Partly Cloudy on a bright-moon night with caution.
-- **Partly Cloudy is the weakest class.** The September 27, 2026 model was right on 39 of 47 test frames (83%), up from about 65% for the June model, but thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
+- **Partly Cloudy is the weakest class.** The December 5, 2026 model was right on 55 of 79 test frames (70%). Thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
 - **Time features use the PC clock.** Make sure the observatory PC's time and time zone are correct.
 - **The models see the raw frame.** Predictions are made before stretching, brightness and overlays, so image processing settings don't affect them. Very underexposed or overexposed raw frames do.
 

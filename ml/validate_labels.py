@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Validate manual sky labels with an independent vision model; flag disagreements.
 
-Sends each human-labelled, roof-open lum frame to a (stronger) OpenRouter vision
-model, stores the verdict in the frame's `ai_suggestion` block, and reports every
+Sends each human-labelled, roof-open lum frame to a stronger Claude model than
+the Haiku pre-labeller (claude-opus-5-5 by default), stores the verdict in the frame's `ai_suggestion` block, and reports every
 frame where the model disagrees with the human `sky_condition` — the review queue.
 
 It NEVER modifies `labels`. Review/fix flagged frames in the labeling tool using
 the "AI disagrees" filter, then keep or correct each one.
 
 DRY-RUN by default (counts + cost estimate, no API calls). Pass --run to call the
-API. Needs OPENROUTER_API_KEY; pick the model with --model or OPENROUTER_MODEL
-(a strong vision model is the point here, e.g. a frontier multimodal model).
+API. Needs Anthropic credentials (`ant auth login`, or ANTHROPIC_API_KEY); pick
+the model with --model.
 
 Usage:
     python ml/validate_labels.py                              # dry run, all sky labels
     python ml/validate_labels.py --labels "Partly Cloudy,Overcast"
-    python ml/validate_labels.py --run --model anthropic/claude-3.7-sonnet
+    python ml/validate_labels.py --run --model claude-sonnet-5-5
 """
 import argparse
 import csv
@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ml.ai_labeler import label_lum_frame  # noqa: E402
 
 SKY = ("Clear", "Partly Cloudy", "Overcast")
+VALIDATION_MODEL = "claude-opus-5-5"
 
 
 def to_bool(v):
@@ -90,15 +91,15 @@ def main():
     ap.add_argument("data_dir", nargs="?", default=r"D:\Pier Camera ML Data")
     ap.add_argument("--labels", default=None, help='Comma list, e.g. "Partly Cloudy,Overcast". Default: all.')
     ap.add_argument("--sample", type=int, default=0, help="Validate a random N-frame subset (0 = all).")
-    ap.add_argument("--model", default=os.getenv("OPENROUTER_MODEL"), help="OpenRouter model slug.")
+    ap.add_argument("--model", default=VALIDATION_MODEL, help="Claude model ID.")
     ap.add_argument("--workers", type=int, default=8)
-    ap.add_argument("--cost-per-image", type=float, default=0.005, help="Rough $/frame for the estimate.")
+    ap.add_argument("--cost-per-image", type=float, default=0.004, help="Rough $/frame for the estimate.")
     ap.add_argument("--force", action="store_true", help="Re-validate even if this model already did.")
     ap.add_argument("--run", action="store_true", help="Actually call the API (else dry run).")
     args = ap.parse_args()
 
     labels_filter = [s.strip() for s in args.labels.split(",")] if args.labels else None
-    model = args.model or "google/gemini-2.5-flash"
+    model = args.model
     rows = load_targets(args.data_dir, labels_filter, args.sample, model, args.force)
 
     print(f"Target frames (labeled, roof-open{', '+args.labels if labels_filter else ''}): {len(rows)}")
@@ -107,10 +108,6 @@ def main():
     if not args.run:
         print("\nDRY RUN — add --run to validate. Results write to each frame's ai_suggestion "
               "(labels untouched); flagged disagreements are reviewable in the labeling tool.")
-        return
-    if not os.getenv("OPENROUTER_API_KEY"):
-        print("\nOPENROUTER_API_KEY is not set. Launch from a shell that has it:\n"
-              '  $env:OPENROUTER_API_KEY="sk-or-..."; python ml/validate_labels.py --run ...')
         return
 
     disagreements, done, failed = [], 0, 0
