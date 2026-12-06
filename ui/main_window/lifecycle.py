@@ -32,6 +32,11 @@ class _MainWindowLifecycleMixin:
         if monitor is not None:
             monitor.mark(reason, new_regime=new_regime)
 
+    def _resource_telemetry(self) -> dict:
+        """Memory / CPU properties for an analytics event; {} without a monitor."""
+        monitor = getattr(self, 'resource_monitor', None)
+        return monitor.telemetry_properties() if monitor is not None else {}
+
     # =========================================================================
     # COORDINATE HEMISPHERE PROMPT
     # =========================================================================

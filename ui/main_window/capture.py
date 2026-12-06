@@ -184,6 +184,7 @@ class _MainWindowCaptureMixin(_CameraDetectMixin, _CaptureWatchdogMixin, _Alpaca
 
             from services.posthog_service import capture_event
             capture_event('capture_stopped', {
+                **self._resource_telemetry(),
                 'mode': mode,
                 'images_processed': self.image_count,
             })
