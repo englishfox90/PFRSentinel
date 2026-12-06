@@ -271,6 +271,7 @@ class CollapsibleCard(StaticCard):
         )
         self.content_layout.setSpacing(Spacing.input_gap)
         self.main_layout.addWidget(self.content, 1)
+        self._apply_size_policy()
 
     def is_expanded(self) -> bool:
         return self._expanded
@@ -279,6 +280,18 @@ class CollapsibleCard(StaticCard):
         self._expanded = bool(expanded)
         self.content.setVisible(self._expanded)
         self.header.set_expanded(self._expanded)
+        self._apply_size_policy()
+
+    def _apply_size_policy(self):
+        # Collapsed, the card must never grow past its header: with the
+        # default Preferred policy a panel column shares its spare height out
+        # equally, and every closed card became a tall empty box with the
+        # header at the top (seen on macOS, 3.8.1 dev builds).
+        policy = self.sizePolicy()
+        policy.setVerticalPolicy(QSizePolicy.Preferred if self._expanded
+                                 else QSizePolicy.Maximum)
+        self.setSizePolicy(policy)
+        self.updateGeometry()
 
     def _toggle_expanded(self, _event=None):
         self.set_expanded(not self._expanded)

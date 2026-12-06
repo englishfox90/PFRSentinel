@@ -17,8 +17,16 @@ namespace PFRSentinel.NINA.SentinelDockables {
     /// eagerly, so the frame does not keep a reference to the stream and the bitmap can
     /// be frozen straight away.
     /// </para>
+    /// <para>
+    /// Frames wider than <see cref="MaxDecodeWidth"/> are decoded straight to that
+    /// width. The dockable never shows more, and a full-size decode held tens of MB
+    /// per frame in NINA's process (issue #191: NINA grew by ~400 MB).
+    /// </para>
     /// </remarks>
     internal static class SentinelImageDecoder {
+
+        /// <summary>Widest frame kept in memory; a dockable panel is narrower.</summary>
+        internal const int MaxDecodeWidth = 1280;
 
         /// <summary>Decodes image bytes, returning null and a reason on failure.</summary>
         /// <param name="data">Bytes from <c>/latest</c>.</param>
@@ -33,11 +41,18 @@ namespace PFRSentinel.NINA.SentinelDockables {
 
             try {
                 using var stream = new MemoryStream(data, writable: false);
+                int width = SourceWidth(stream);
+                stream.Position = 0;
 
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 bitmap.CreateOptions = BitmapCreateOptions.PreservePixelFormat;
+                // Setting only the width keeps the aspect ratio. Never set it on a
+                // narrower frame: WPF would scale that one up.
+                if (width > MaxDecodeWidth) {
+                    bitmap.DecodePixelWidth = MaxDecodeWidth;
+                }
                 bitmap.StreamSource = stream;
                 bitmap.EndInit();
 
@@ -56,6 +71,13 @@ namespace PFRSentinel.NINA.SentinelDockables {
                 error = $"The latest frame could not be decoded ({ex.GetType().Name}).";
                 return null;
             }
+        }
+
+        /// <summary>Pixel width from the image header, without decoding the pixels.</summary>
+        private static int SourceWidth(Stream stream) {
+            var decoder = BitmapDecoder.Create(
+                stream, BitmapCreateOptions.DelayCreation, BitmapCacheOption.None);
+            return decoder.Frames.Count > 0 ? decoder.Frames[0].PixelWidth : 0;
         }
     }
 }

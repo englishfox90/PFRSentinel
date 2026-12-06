@@ -57,6 +57,31 @@ def _app_logger_reaches_caplog():
     app_log.propagate = previous
 
 
+@pytest.fixture(autouse=True)
+def _no_real_analytics(monkeypatch):
+    """No test may send, or queue, a real PostHog event.
+
+    ``capture_event`` sends whenever the developer's (or the CI runner's)
+    config has analytics on, and controller tests reach it through capture
+    start / stop, camera errors and uploads: CI sent real events from
+    2026-11-10 to 11-30 and a local run left "4 event(s) not persisted"
+    (issue #191). Analytics reads as off, the SDK client is disabled, and a
+    call that still reaches the real client fails the test that made it.
+    A test of the analytics helpers patches these back itself.
+    """
+    from services import posthog_service
+
+    reached = []
+    monkeypatch.setattr(posthog_service, "_opted_out", True)
+    monkeypatch.setattr(posthog_service, "_distinct_id", "test-distinct-id")
+    monkeypatch.setattr(posthog_service.posthog, "disabled", True)
+    for name in ("capture", "capture_exception", "flush"):
+        monkeypatch.setattr(posthog_service.posthog, name,
+                            lambda *a, _n=name, **k: reached.append((_n, a, k)))
+    yield reached
+    assert not reached, f"a test reached the real PostHog client: {reached}"
+
+
 @pytest.fixture(autouse=True, scope="session")
 def _allsky_catalogue_epoch_pinned():
     """Precess the star catalogues to one fixed date, not to today.

@@ -141,6 +141,16 @@ def auto_stretch_image(img, config, raw_16bit=None):
                 black_point, shadow_aggressiveness
             )
             luminance = None
+        elif luminance is not None and not linked_stretch:
+            # The default settings land here; the whole-frame branch below
+            # cost ~25x the frame in temporaries (issue #191).
+            from .image_stretch_unlinked import stretch_unlinked_rgb_to_uint8
+            luminance = None
+            stretched_uint8 = stretch_unlinked_rgb_to_uint8(
+                source, target_median, preserve_blacks, black_point,
+                shadow_aggressiveness, normalize=normalize_channels and is_dark_scene,
+                scnr_amount=scnr_amount,
+            )
         else:
             luminance = None
             if img_array is None:

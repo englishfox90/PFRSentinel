@@ -301,31 +301,25 @@ def apply_white_balance(img_rgb, wb_config):
 
     wb_mode = wb_config.get('mode', 'asi_auto')
 
-    try:
-        import cv2
+    if wb_mode == 'gray_world':
+        from services.color_balance import apply_gray_world_robust
+        # RGB in place of the old RGB→BGR→RGB round trip: two full-frame
+        # copies per capture for nothing (issue #191).
+        return apply_gray_world_robust(
+            img_rgb,
+            low_pct=wb_config.get('gray_world_low_pct', 5),
+            high_pct=wb_config.get('gray_world_high_pct', 95),
+            channel_order='rgb',
+        )
 
-        if wb_mode == 'gray_world':
-            from services.color_balance import apply_gray_world_robust
-            img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
-            img_bgr = apply_gray_world_robust(
-                img_bgr,
-                low_pct=wb_config.get('gray_world_low_pct', 5),
-                high_pct=wb_config.get('gray_world_high_pct', 95)
-            )
-            return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
-        elif wb_mode == 'manual' and wb_config.get('apply_software_gains', False):
-            from services.color_balance import apply_manual_gains
-            img_bgr = cv2.cvtColor(img_rgb, cv2.COLOR_RGB2BGR)
-            img_bgr = apply_manual_gains(
-                img_bgr,
-                red_gain=wb_config.get('manual_red_gain', 1.0),
-                blue_gain=wb_config.get('manual_blue_gain', 1.0)
-            )
-            return cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB)
-
-    except ImportError:
-        pass
+    elif wb_mode == 'manual' and wb_config.get('apply_software_gains', False):
+        from services.color_balance import apply_manual_gains
+        return apply_manual_gains(
+            img_rgb,
+            red_gain=wb_config.get('manual_red_gain', 1.0),
+            blue_gain=wb_config.get('manual_blue_gain', 1.0),
+            channel_order='rgb',
+        )
 
     return img_rgb
 
