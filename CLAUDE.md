@@ -545,3 +545,77 @@ under the heading; the tag-time agent removes those notes once the feature ships
 | `test_ai_label_cli.py` | 11 | `ml/ai_label_cli` + `ml/ai_label_cost` — `claude -p` command allows only the StructuredOutput tool (no MCP, settings or session file), stream-json input carries the image, answer and cost read from the final `result` event, a missing structured answer / not-signed-in / no result raises with the CLI's words, backend from `PFR_AI_LABEL_BACKEND` then the CLI on PATH, a CLI label carries the CLI's `total_cost_usd`; API cost priced with cache writes / reads, unknown model unpriced; tally totals and per-frame figure |
 | `test_ml_collector_geometry.py` | 12 | `ml_data_collector._downscale_image` centre-crops 16:9 frames like `resize_for_model` (1920x1080 and 3840x2160; a centred square stays square), square frames unchanged, small frames pass through; `context_fetchers.temperature_in_celsius` stores °C from imperial / standard / metric, unreadable is None |
 | `test_unsquash_wide_frames.py` | 6 | `ml/unsquash_wide_frames.py` — a frame squashed by the old collector is rebuilt to the centre square (matches the intended crop, disc comes back round, crop box inside the frame, values stay in range); `--apply` zips the originals, rewrites only 662MC/678MC frames, marks them `UNSQUASH` so a second run skips them, never touches the calibration JSON |
+
+Standalone (not in pytest suite):
+- `ml/test_classifier.py` — interactive accuracy eval against a user-specific labelled dataset (walks `D:/Pier Camera ML Data`). Use this to validate a new model checkpoint, not for CI.
+- `scripts/dev/test_usb_reset.py` — interactive USB reset, requires camera
+
+## Key dependencies
+
+| Package | Purpose |
+|---------|---------|
+| PySide6 6.11.2 (pinned in requirements.txt) | Qt6 bindings |
+| qfluentwidgets (`PySide6-Fluent-Widgets[full]>=1.11.3`) | Fluent Design components |
+| opencv-python | Bayer debayering |
+| Pillow | Image processing |
+| watchdog | Directory monitoring |
+| zwoasi | ZWO SDK wrapper |
+| ifaddr 0.2.0 (pinned) | Alpaca camera discovery: each IPv4 interface's directed broadcast (in the spec's hiddenimports) |
+| onnxruntime | ML inference |
+| astral | Sunset/sunrise for timelapse windows |
+| requests | Weather API + Discord webhooks |
+| ffmpeg (external) | Timelapse |
+| PyInstaller 6.22.3 (pinned in requirements-build.txt) | Standalone executable |
+
+## Active plans
+
+- [`docs/CODE_QUALITY_PLAN.md`](docs/CODE_QUALITY_PLAN.md) — code quality + structure roadmap
+- [`docs/ALLSKY_CALIBRATION_PLAN.md`](docs/ALLSKY_CALIBRATION_PLAN.md) — read before touching all-sky calibration
+- [`docs/METEOR_DETECTION_PLAN.md`](docs/METEOR_DETECTION_PLAN.md) — meteor detection rework for the long-exposure regime; read before touching `services/meteor/`
+- [`docs/FEATURE_HARDENING_PLAN.md`](docs/FEATURE_HARDENING_PLAN.md) — prioritized hardening backlog (web server, ASCOM roof safety file, timelapse) from the 2026-06-28 deep review; P0/P1/P2 + sizing + file:line pointers
+- [`docs/ALLSKY_POLE_ANCHOR_PLAN.md`](docs/ALLSKY_POLE_ANCHOR_PLAN.md) — pole-anchor (Polaris) ground truth + model admission gates; fixes the wrong-basin model that poisons refinement
+- [`docs/ALLSKY_HOSTING_SITE_PLAN.md`](docs/ALLSKY_HOSTING_SITE_PLAN.md) — issue #93: persisted equipment map, observable-sky gate (roof verdict + star evidence), chance-aware quality, pole from the rotating field with Polaris hidden, pole-constrained solve; six independently mergeable packages with agent briefs
+- [`docs/NINA_INTEGRATION_PLAN.md`](docs/NINA_INTEGRATION_PLAN.md) — NINA dockable widget + capture control API + sequencer instructions; read before touching the web control/API surface
+- [`docs/ALPACA_CAMERA_PLAN.md`](docs/ALPACA_CAMERA_PLAN.md) — issue #43: ASCOM Alpaca as a second camera source behind the capture-session seam; the Decisions at the top override the body. Read before touching `services/camera/` structure or `camera_source`
+- [`docs/ML_DATA_REFRESH_PLAN.md`](docs/ML_DATA_REFRESH_PLAN.md) — Dec 2026: turning the frames collected since the Sep 27 retrain into the next roof + sky model update; read before retraining or relabelling under `ml/`
+
+Developer-facing technical reference (feature design, build/release tooling, vendor SDK) lives in [`docs/dev/`](docs/dev/README.md). End-user content is on the project wiki, whose source is [`docs/wiki/`](docs/wiki/Home.md).
+
+<!-- code-review-graph MCP tools -->
+## MCP Tools: code-review-graph
+
+**IMPORTANT: This project has a knowledge graph. ALWAYS use the
+code-review-graph MCP tools BEFORE using Grep/Glob/Read to explore
+the codebase.** The graph is faster, cheaper (fewer tokens), and gives
+you structural context (callers, dependents, test coverage) that file
+scanning cannot.
+
+### When to use graph tools FIRST
+
+- **Exploring code**: `semantic_search_nodes` or `query_graph` instead of Grep
+- **Understanding impact**: `get_impact_radius` instead of manually tracing imports
+- **Code review**: `detect_changes` + `get_review_context` instead of reading entire files
+- **Finding relationships**: `query_graph` with callers_of/callees_of/imports_of/tests_for
+- **Architecture questions**: `get_architecture_overview` + `list_communities`
+
+Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
+
+### Key Tools
+
+| Tool | Use when |
+|------|----------|
+| `detect_changes` | Reviewing code changes — gives risk-scored analysis |
+| `get_review_context` | Need source snippets for review — token-efficient |
+| `get_impact_radius` | Understanding blast radius of a change |
+| `get_affected_flows` | Finding which execution paths are impacted |
+| `query_graph` | Tracing callers, callees, imports, tests, dependencies |
+| `semantic_search_nodes` | Finding functions/classes by name or keyword |
+| `get_architecture_overview` | Understanding high-level codebase structure |
+| `refactor_tool` | Planning renames, finding dead code |
+
+### Workflow
+
+1. The graph auto-updates on file changes (via hooks).
+2. Use `detect_changes` for code review.
+3. Use `get_affected_flows` to understand impact.
+4. Use `query_graph` pattern="tests_for" to check coverage.
