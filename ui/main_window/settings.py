@@ -124,7 +124,7 @@ class _MainWindowSettingsMixin:
     def _on_settings_changed(self):
         if self.is_loading_config:
             return
-        self.save_config()
+        self._schedule_config_save()
 
         self._init_weather_service(from_settings_save=True)
 
@@ -250,9 +250,24 @@ class _MainWindowSettingsMixin:
         except Exception as e:
             app_logger.error(f"_on_allsky_settings_changed crashed: {e}")
 
+    # A slider drag reports every step; the edits apply at once in memory
+    # and one write follows the last of them.
+    CONFIG_SAVE_DELAY_MS = 750
+
+    def _schedule_config_save(self):
+        timer = getattr(self, '_config_save_timer', None)
+        if timer is None:
+            timer = self._config_save_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self.save_config)
+        timer.start(self.CONFIG_SAVE_DELAY_MS)
+
     def save_config(self):
         if self.is_loading_config:
             return
+        timer = getattr(self, '_config_save_timer', None)
+        if timer is not None:
+            timer.stop()
         try:
             self.config.save()
             app_logger.debug("Configuration saved")
@@ -304,6 +319,14 @@ class _MainWindowSettingsMixin:
 
             has_coords = bool(latitude and longitude)
             has_location = bool(location)
+
+            # Every edit on any settings page lands here. Rebuilding an
+            # unchanged service threw away its 10-minute cache (an API call
+            # on the next frame) and sent a PostHog event per slider tick.
+            fingerprint = (api_key, location, latitude, longitude, units)
+            if from_settings_save and fingerprint == getattr(self, '_weather_fingerprint', None):
+                return
+            self._weather_fingerprint = fingerprint
 
             if api_key and (has_coords or has_location):
                 self.weather_service = WeatherService(

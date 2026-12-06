@@ -77,9 +77,8 @@ class ImageProcessorWorker(QThread):
         # ~37 MB of churn per frame). Owned here, mutated only on this thread.
         self._overlay_image_cache = {}
         # Roof status change tracking for Discord notifications
-        self._confirmed_roof_open = None  # None until first ML result
-        self._pending_roof_open = None
-        self._pending_roof_count = 0
+        from .roof_change_debounce import RoofChangeDebounce
+        self._roof_change = RoofChangeDebounce()
         # ASCOM safety-file write is gated by its own confirmation FSM (Policy A,
         # fail-safe). Kept separate from the Discord FSM above because the safety
         # verdict folds in the confidence gate: only a *confident* Open is
@@ -89,6 +88,8 @@ class ImageProcessorWorker(QThread):
         self._unsafe_result = UNSAFE_RESULT
         from services.alpaca_safety import AlpacaSafetyFeed
         self._alpaca_safety = AlpacaSafetyFeed()
+        from .task_supersession import TaskSupersession
+        self._supersession = TaskSupersession()
 
     def set_calibration_service(self, service):
         """Set calibration service for background accumulation"""
@@ -113,7 +114,8 @@ class ImageProcessorWorker(QThread):
                 
                 if task is None:  # Sentinel to stop
                     break
-                
+                if self._supersession.skip(task, self._queue):
+                    continue
                 self._process_task(task)
                 self._queue.task_done()
 
@@ -147,6 +149,7 @@ class ImageProcessorWorker(QThread):
     def queue_task(self, task: ImageProcessingTask):
         """Queue a processing task"""
         try:
+            self._supersession.stamp(task)
             self._queue.put_nowait(task)
         except queue.Full:
             app_logger.warning("Processing queue full, dropping task")
@@ -542,25 +545,7 @@ class ImageProcessorWorker(QThread):
 
     def _check_roof_change(self, roof_open: bool, confidence: float, image_path: str):
         """Accumulate consecutive roof readings; fire alert on the 2nd consecutive change."""
-        if self._confirmed_roof_open is None:
-            self._confirmed_roof_open = roof_open
-            return
-
-        if roof_open == self._confirmed_roof_open:
-            self._pending_roof_open = None
-            self._pending_roof_count = 0
-            return
-
-        if self._pending_roof_open == roof_open:
-            self._pending_roof_count += 1
-        else:
-            self._pending_roof_open = roof_open
-            self._pending_roof_count = 1
-
-        if self._pending_roof_count >= 2:
-            self._confirmed_roof_open = roof_open
-            self._pending_roof_open = None
-            self._pending_roof_count = 0
+        if self._roof_change.update(roof_open):
             self._send_roof_alert(roof_open, confidence, image_path)
 
     def _send_roof_alert(self, roof_open: bool, confidence: float, image_path: str):

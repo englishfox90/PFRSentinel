@@ -174,6 +174,10 @@ class _MainWindowLifecycleMixin:
         from services.shutdown_watchdog import arm_force_exit
         arm_force_exit()
 
+        # Settings edits are written 750 ms after the last one; write any
+        # still pending now, before a teardown step the watchdog may cut short.
+        self.save_config()
+
         self._send_discord_shutdown()
 
         # Stop all timers first to prevent callbacks during shutdown
