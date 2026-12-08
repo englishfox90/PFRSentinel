@@ -80,6 +80,31 @@ SILENCE = {
 }
 
 
+# Files the copied config refers to are copied up to this size each.
+COPY_FILE_LIMIT = 64 * 1024 * 1024
+
+
+def running_app():
+    """Command line of a running PFR Sentinel (the app, or main.py from a
+    source checkout), or None. A USB camera opens in one process only, so a
+    profile run beside the app steals it, and the app loses its camera."""
+    try:
+        out = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True,
+                             text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    mine = {os.getpid(), os.getppid()}
+    for line in out.splitlines():
+        pid, _, command = line.strip().partition(' ')
+        if not pid.isdigit() or int(pid) in mine or 'memory_profile.py' in command:
+            continue
+        frozen = 'PFR Sentinel.app/Contents/MacOS' in command or command.split(' ')[0].endswith('/PFRSentinel')
+        source = 'main.py' in command and 'PFRSentinel' in command
+        if frozen or source:
+            return command.strip()
+    return None
+
+
 def deep_merge(a, b):
     for k, v in b.items():
         if isinstance(v, dict) and isinstance(a.get(k), dict):
@@ -296,7 +321,14 @@ def _repoint(value, real, copy):
     if isinstance(value, str) and value and os.path.isabs(value):
         try:
             if os.path.commonpath([os.path.realpath(value), os.path.realpath(real)]) == os.path.realpath(real):
-                return os.path.join(copy, os.path.relpath(os.path.realpath(value), os.path.realpath(real)))
+                target = os.path.join(copy, os.path.relpath(os.path.realpath(value), os.path.realpath(real)))
+                # A file the config points at (an overlay logo, a mask) comes
+                # along, or the run skips that work; folders stay empty.
+                if (os.path.isfile(value) and not os.path.exists(target)
+                        and os.path.getsize(value) <= COPY_FILE_LIMIT):
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(value, target)
+                return target
         except ValueError:
             pass
     return value
@@ -494,6 +526,8 @@ def main():
     ap.add_argument('--features', default=','.join(FEATURES),
                     help='subset, comma separated: ' + ','.join(FEATURES))
     ap.add_argument('--out-dir', default=None)
+    ap.add_argument('--allow-running', action='store_true',
+                    help='run even though PFR Sentinel is open (not with the same camera)')
     ap.add_argument('--child', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--overrides', default='{}', help=argparse.SUPPRESS)
     ap.add_argument('--out', default=None, help=argparse.SUPPRESS)
@@ -512,6 +546,10 @@ def main():
         return child(args)
     if not (LINUX or MAC):
         sys.exit("Linux and macOS only")
+    app = running_app()
+    if app and not args.allow_running:
+        sys.exit(f"PFR Sentinel is running ({app[:80]}). Quit it first: the profile run "
+                 "would take its camera. --allow-running if it uses another camera.")
     args.features = [f for f in args.features.split(',') if f in FEATURES]
     out_dir = args.out_dir or tempfile.mkdtemp(prefix='pfr_memory_profile_')
     os.makedirs(out_dir, exist_ok=True)
