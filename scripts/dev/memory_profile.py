@@ -526,6 +526,8 @@ def main():
     ap.add_argument('--features', default=','.join(FEATURES),
                     help='subset, comma separated: ' + ','.join(FEATURES))
     ap.add_argument('--out-dir', default=None)
+    ap.add_argument('--keep-malloc-cache', action='store_true',
+                    help="macOS: keep libmalloc's large-block cache, as builds before issue #191's fix did")
     ap.add_argument('--allow-running', action='store_true',
                     help='run even though PFR Sentinel is open (not with the same camera)')
     ap.add_argument('--child', action='store_true', help=argparse.SUPPRESS)
@@ -559,9 +561,13 @@ def main():
         print(f"{name} ...", flush=True)
         cmd = [sys.executable, os.path.abspath(__file__), '--child', '--overrides', json.dumps(overrides),
                '--out', out] + [a for a in sys.argv[1:] if a != '--child']
+        env = dict(os.environ)
+        if MAC and not args.keep_malloc_cache:
+            # What the app runs with (services/macos_malloc_env.py).
+            env.update(MallocLargeCache='0')
         with open(os.path.join(out_dir, f'{name}.log'), 'w') as log:
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=log, text=True,
-                                  timeout=args.timeout + 120)
+                                  timeout=args.timeout + 120, env=env)
         print(''.join(line + '\n' for line in proc.stdout.splitlines() if line.startswith('  frame')), end='')
         if os.path.exists(out):
             with open(out, encoding='utf-8') as fh:
