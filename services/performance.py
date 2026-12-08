@@ -39,6 +39,11 @@ def get_process_memory() -> Optional[dict]:
     bytes — the number that tracks real retention, because a trim cannot
     touch it) and ``page_faults``. A counter the platform cannot supply is -1.
     """
+    # psutil reports Linux's VmData (virtual size) as `data`; /proc is exact.
+    if sys.platform.startswith('linux'):
+        info = _proc_status_memory()
+        if info is not None:
+            return info
     try:
         import psutil
         info = psutil.Process(os.getpid()).memory_info()

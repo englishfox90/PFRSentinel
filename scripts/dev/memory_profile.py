@@ -69,6 +69,7 @@ SILENCE = {
     'youtube': {'enabled': False},
     'ml_contribution': {'enabled': False},
     'cleanup_enabled': False,
+    'weather': {'enabled': False},          # never spend the user's API key
     'ml_models': {'alpaca_safety_monitor': {'enabled': False},
                   'ascom_safety_file': {'enabled': False}},
 }
@@ -248,6 +249,10 @@ def build_config(args, overrides, outdir, app_dir, real):
         # Every path into the real folder points at the copy instead: a
         # calibration refinement or a library write must never reach it.
         cfg = _repoint(cfg, real, app_dir)
+        # Paths the user may have pointed anywhere: blank falls back to the
+        # app-data default, which is now the temp root.
+        cfg.setdefault('timelapse', {})['output_dir'] = ''
+        cfg.setdefault('meteor', {}).update(log_file='', annotated_dir='')
         if args.exposure_ms:
             for prof in cfg.get('camera_profiles', {}).values():
                 if isinstance(prof, dict):
