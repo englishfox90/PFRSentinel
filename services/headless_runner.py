@@ -393,6 +393,9 @@ class HeadlessRunner:
                 self._log(f"Frame {self.image_count}: {metadata.get('FILENAME', 'unknown')} "
                          f"(capture: {capture_time:.2f}s, process: {process_time:.2f}s)")
                 self._push_capture_status(running=True, state="capturing")
+                img = metadata = None
+                from .heap_release import release_free_heap
+                release_free_heap()
 
                 # Run cleanup if enabled
                 self._run_cleanup()
