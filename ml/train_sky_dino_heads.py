@@ -72,11 +72,17 @@ class SkyHead(nn.Module):
 
 
 def frame_features(samples, roof_model: Path, cache: Path) -> np.ndarray:
-    """(N, 768) features from the shipped roof ONNX, cached by file list."""
+    """(N, 768) features from the shipped roof ONNX, cached by file list and roof file.
+
+    The cache is keyed by the roof file's SHA-256 too: reused after a roof retrain,
+    it would train the head on the old roof's features and then stamp it for the
+    new one, which is exactly the mismatch the stamp exists to stop."""
+    from ml.sky_classifier_dino import file_sha256
     key = [str(s['image_path']) for s in samples]
+    roof_sha = file_sha256(roof_model)
     if cache.exists():
         z = np.load(cache, allow_pickle=False)
-        if list(z['paths']) == key:
+        if 'roof_sha256' in z.files and str(z['roof_sha256']) == roof_sha and list(z['paths']) == key:
             print(f"Features reused: {cache}", flush=True)
             return z['features']
     clf = RoofDinoClassifier.load(roof_model)
@@ -92,7 +98,7 @@ def frame_features(samples, roof_model: Path, cache: Path) -> np.ndarray:
         feats[i] = clf.session.run(['features'], {clf.input_name: x})[0][0]
         if (i + 1) % 500 == 0:
             print(f"  features {i + 1}/{len(samples)} ({time.time() - t0:.0f} s)", flush=True)
-    np.savez(cache, features=feats, paths=np.array(key))
+    np.savez(cache, features=feats, paths=np.array(key), roof_sha256=np.array(roof_sha))
     return feats
 
 

@@ -10,13 +10,13 @@ the "ML Models (Beta)" setting in Image Processing settings.
 
 Usage:
     from services.ml_service import MLService
-    
+
     ml = MLService()
     ml.initialize()
-    
+
     # Get predictions for an image
     results = ml.analyze_image(image_array, metadata)
-    
+
     # Results include:
     # - roof_status: "Open" | "Closed" | "N/A"
     # - roof_confidence: 0.0-1.0
@@ -40,58 +40,58 @@ from services.time_context import compute_time_context
 class MLService:
     """
     Singleton service for ML-based image analysis.
-    
+
     Provides roof state and sky condition predictions for use in:
     - Overlay tokens ({ROOF_STATUS}, {SKY_CONDITION}, etc.)
     - Live monitoring display
     - Discord notifications
     """
-    
+
     _instance = None
-    
+
     def __new__(cls):
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance._initialized = False
         return cls._instance
-    
+
     def __init__(self):
         if self._initialized:
             return
-        
+
         self._roof_classifier = None
         self._sky_classifier = None
         self._roof_error = None
         self._sky_error = None
         self._initialized = True
         self._models_loaded = False
-        
+
         # Cache last prediction results for quick access
         self._last_results = {}
         self._frame_was_static = False
         self._failing = set()
-    
+
     def initialize(self) -> bool:
         """
         Initialize ML models.
-        
+
         Returns:
             True if at least one model loaded successfully
         """
         roof_ok = self._init_roof_classifier()
         sky_ok = self._init_sky_classifier()
-        
+
         self._models_loaded = roof_ok or sky_ok
         return self._models_loaded
-    
+
     def _init_roof_classifier(self) -> bool:
         """Initialize roof classifier model."""
         if self._roof_classifier is not None:
             return True
-        
+
         if self._roof_error is not None:
             return False
-        
+
         models_dir = Path(__file__).parent.parent / "ml" / "models"
         # v2 (DINOv2) holds up on rigs it never saw; v1 (small CNN) is the
         # fallback for a build without the v2 file or with one that won't load
@@ -119,7 +119,7 @@ class MLService:
             self._roof_classifier = RoofClassifier.load(str(model_path))
             app_logger.info(f"ML Service: Loaded roof classifier from {model_path.name}")
             return True
-            
+
         except ImportError as e:
             self._roof_error = f"Import error: {e}"
             app_logger.warning(f"ML Service (roof): {self._roof_error}")
@@ -128,15 +128,15 @@ class MLService:
             self._roof_error = f"Load error: {e}"
             app_logger.error(f"ML Service (roof): {self._roof_error}")
             return False
-    
+
     def _init_sky_classifier(self) -> bool:
         """Initialize sky classifier model."""
         if self._sky_classifier is not None:
             return True
-        
+
         if self._sky_error is not None:
             return False
-        
+
         head_path = Path(__file__).parent.parent / "ml" / "models" / "sky_classifier_v2.onnx"
         if head_path.exists() and self._roof_exports_features():
             try:
@@ -160,11 +160,11 @@ class MLService:
                 self._sky_error = "Sky model file not found"
                 app_logger.warning(f"ML Service: {self._sky_error}")
                 return False
-            
+
             self._sky_classifier = SkyClassifier.load(str(model_path))
             app_logger.info(f"ML Service: Loaded sky classifier from {model_path.name}")
             return True
-            
+
         except ImportError as e:
             self._sky_error = f"Import error: {e}"
             app_logger.warning(f"ML Service (sky): {self._sky_error}")
@@ -173,7 +173,7 @@ class MLService:
             self._sky_error = f"Load error: {e}"
             app_logger.error(f"ML Service (sky): {self._sky_error}")
             return False
-    
+
     @staticmethod
     def _apply_sky_result(sky_result, results: dict) -> None:
         results['sky_condition'] = sky_result.sky_condition
@@ -217,14 +217,21 @@ class MLService:
                                    (self._sky_classifier, sky_enabled))
                    if clf is not None and on)
 
+    def classifiers(self):
+        """(roof, sky, roof_error, sky_error), loaded on first use, roof first
+        because sky v2 pairs with it. The dev export loader shares these."""
+        self._init_roof_classifier()
+        self._init_sky_classifier()
+        return self._roof_classifier, self._sky_classifier, self._roof_error, self._sky_error
+
     def is_available(self) -> bool:
         """Check if ML service has any models available."""
         return self._roof_classifier is not None or self._sky_classifier is not None
-    
+
     def get_status(self) -> Dict[str, Any]:
         """
         Get ML service status information.
-        
+
         Returns:
             Dict with model availability and error info
         """
@@ -240,36 +247,22 @@ class MLService:
                 'error': self._sky_error,
             },
         }
-    
+
     def analyze_image(
         self,
         image_array: np.ndarray,
         metadata: Optional[Dict] = None,
         config: Optional[Dict] = None
     ) -> Dict[str, Any]:
-        """
-        Analyze image for observatory conditions.
-        
-        Args:
-            image_array: Image as numpy array (grayscale or RGB)
-            metadata: Optional image metadata (exposure, gain, etc.)
-            config: ML models config dict with 'roof_classifier', 'sky_classifier' flags
-        
-        Returns:
-            Dict with predictions:
-            {
-                'roof_status': str,  # "Open", "Closed", or "N/A"
-                'roof_confidence': float,  # 0.0-1.0 or None
-                'sky_condition': str,  # "Clear", "Partly Cloudy", "Overcast" or "N/A"
-                'sky_confidence': float,  # 0.0-1.0 or None
-                'stars_visible': bool or None,
-                'star_density': float or None,  # 0.0-1.0
-                'moon_visible': bool or None,
-            }
+        """Roof and sky readings for one frame (grayscale or RGB array).
+
+        `config` is the `ml_models` block ('roof_classifier' / 'sky_classifier'
+        flags). Returns the `results` dict below: 'N/A' / None for anything not
+        predicted; sky is only predicted while the roof reads Open.
         """
         config = config or {}
         metadata = metadata or {}
-        
+
         results = {
             'roof_status': 'N/A',
             'roof_confidence': None,
@@ -281,7 +274,7 @@ class MLService:
             'static_ratio': None,
             'frame_is_static': False,
         }
-        
+
         # Build analysis context from image. This runs first and releases its
         # own plane before the shared luminance plane below is allocated, so the
         # two full-frame float32 planes are never resident together.
@@ -320,7 +313,7 @@ class MLService:
                     'is_astronomical_night': time_context.get('is_astronomical_night', False),
                     'hour': time_context.get('hour', 12),
                 }
-                
+
                 roof_result = self._roof_classifier.predict(gray, roof_meta)
                 roof_features = getattr(roof_result, 'features', None)
                 results['roof_status'] = 'Open' if roof_result.roof_open else 'Closed'
@@ -331,7 +324,7 @@ class MLService:
 
         # Sky prediction (only when roof is open)
         roof_is_open = results['roof_status'] == 'Open'
-        
+
         if sky_enabled and roof_is_open and getattr(self._sky_classifier, 'needs_features', False):
             try:
                 if roof_features is not None:
@@ -358,12 +351,12 @@ class MLService:
                 self._prediction_failed('sky', None)
             except Exception as e:
                 self._prediction_failed('sky', e)
-        
+
         # Cache results
         self._last_results = results
-        
+
         return results
-    
+
     def _report_static(self, plane: np.ndarray, results: Dict[str, Any]) -> None:
         """Record whether the frame is only sensor noise. REPORTING ONLY: both
         models still run and nothing downstream (ASCOM file, roof gates) reads
@@ -396,7 +389,7 @@ class MLService:
     def get_last_results(self) -> Dict[str, Any]:
         """Get cached results from last analysis."""
         return self._last_results.copy()
-    
+
     def _compute_corner_analysis(self, image_array: np.ndarray) -> Dict[str, float]:
         """Compute corner-to-center analysis for ML features.
 
@@ -474,7 +467,7 @@ class MLService:
         except Exception as e:
             app_logger.debug(f"ML Service: Corner analysis failed: {e}")
             return {'corner_med': 0.0, 'center_med': 0.0, 'frame_med': 0.0, 'corner_to_center_ratio': 1.0}
-    
+
     def _moon_context(self) -> Dict[str, Any]:
         """Real moon illumination / up-state for the sky model — the same astral
         source the training data used. Cached ~5 min (moon moves slowly); {} on error."""
@@ -535,11 +528,11 @@ def analyze_image_for_tokens(
 ) -> Dict[str, str]:
     """
     Convenience function to get ML predictions formatted for overlay tokens.
-    
+
     Args:
         image_array: Image as numpy array
         config: ML models config dict
-    
+
     Returns:
         Dict with token values ready for overlay replacement:
         {
@@ -550,7 +543,7 @@ def analyze_image_for_tokens(
         }
     """
     ml = get_ml_service()
-    
+
     if not ml.is_available():
         return {
             'ROOF_STATUS': 'N/A',
@@ -558,32 +551,32 @@ def analyze_image_for_tokens(
             'STARS_VISIBLE': 'N/A',
             'STAR_DENSITY': 'N/A',
         }
-    
+
     results = ml.analyze_image(image_array, config=config)
-    
+
     # Format for overlay display
     tokens = {}
-    
+
     # Roof status
     if results['roof_confidence'] is not None:
         pct = int(results['roof_confidence'] * 100)
         tokens['ROOF_STATUS'] = f"{results['roof_status']} ({pct}%)"
     else:
         tokens['ROOF_STATUS'] = results['roof_status']
-    
+
     # Sky condition
     if results['sky_confidence'] is not None:
         pct = int(results['sky_confidence'] * 100)
         tokens['SKY_CONDITION'] = f"{results['sky_condition']} ({pct}%)"
     else:
         tokens['SKY_CONDITION'] = results['sky_condition']
-    
+
     # Stars visible
     if results['stars_visible'] is not None:
         tokens['STARS_VISIBLE'] = 'Yes' if results['stars_visible'] else 'No'
     else:
         tokens['STARS_VISIBLE'] = 'N/A'
-    
+
     # Star density
     if results['star_density'] is not None:
         density = results['star_density']
@@ -596,5 +589,5 @@ def analyze_image_for_tokens(
         tokens['STAR_DENSITY'] = f"{label} ({density:.2f})"
     else:
         tokens['STAR_DENSITY'] = 'N/A'
-    
+
     return tokens

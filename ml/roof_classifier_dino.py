@@ -34,6 +34,7 @@ class RoofDinoClassifier:
     """ONNX inference for the DINOv2 roof model."""
 
     uses_context = False
+    version = 'roof_classifier_v2'
 
     def __init__(self, session, model_path: Optional[Union[str, Path]] = None):
         self.session = session

@@ -44,6 +44,7 @@ class SkyDinoClassifier:
 
     needs_features = True
     uses_context = False
+    version = 'sky_classifier_v2'
 
     def __init__(self, session, roof_sha256: Optional[str] = None):
         self.session = session

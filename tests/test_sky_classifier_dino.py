@@ -264,6 +264,45 @@ def test_dev_export_loader_borrows_the_service_models(monkeypatch, tmp_path):
     assert len(roof_runs) == 1  # sky reused the roof call's features
 
 
+def test_dev_export_sky_never_reuses_an_earlier_frames_features(monkeypatch, tmp_path):
+    import services.dev_mode_config as dev_cfg
+    import ui.controllers.ml_prediction as mlp
+    monkeypatch.setattr(mlp, "is_dev_mode_available", lambda: True)
+    monkeypatch.setattr(dev_cfg, "is_dev_mode_available", lambda: True)
+    roof_session = _RoofSession(logit=4.0)
+    service, _ = _service(roof_session, monkeypatch=monkeypatch, tmp_path=tmp_path)
+    monkeypatch.setattr(mlp, "get_ml_service", lambda: service)
+    for name in ("_roof_classifier", "_roof_classifier_error", "_sky_classifier", "_sky_classifier_error"):
+        monkeypatch.setattr(mlp, name, None)
+    runs = []
+    real_run = _RoofSession.run
+    monkeypatch.setattr(_RoofSession, "run", lambda self, o, f: runs.append(1) or real_run(self, o, f))
+    frame = np.zeros((64, 64), np.float32)
+    mlp.predict_roof_state(frame, {}, {})
+    mlp.predict_sky_condition(frame, {}, {}, {})
+    assert len(runs) == 1 and mlp._last_roof_features == (None, None)
+    # Sky again on the same array (no roof call in between) runs the roof model
+    # itself rather than reading what the first sky call already consumed.
+    mlp.predict_sky_condition(frame, {}, {}, {})
+    assert len(runs) == 2
+    # A failed roof call leaves nothing behind for the next sky call.
+    roof_session.logit = float("nan")
+    assert mlp.predict_roof_state(frame, {}, {}) is None
+    assert mlp._last_roof_features == (None, None)
+
+
+def test_shipped_sky_head_is_stamped_for_the_shipped_roof_model():
+    """Not `requires_ml_models`: both files are in the repo, so CI catches a roof
+    model committed without retraining (and re-stamping) the sky head."""
+    roof_path, sky_path = MODELS / "roof_classifier_v2.onnx", MODELS / "sky_classifier_v2.onnx"
+    if not (roof_path.exists() and sky_path.exists()):
+        pytest.skip("v2 models not present")
+    head = SkyDinoClassifier.load(sky_path)
+    assert head.roof_sha256 == file_sha256(roof_path), (
+        "sky_classifier_v2.onnx is not stamped for roof_classifier_v2.onnx - "
+        "retrain it with ml/train_sky_dino_heads.py")
+
+
 @pytest.mark.requires_ml_models
 def test_shipped_pair_runs_end_to_end():
     roof_path, sky_path = MODELS / "roof_classifier_v2.onnx", MODELS / "sky_classifier_v2.onnx"
