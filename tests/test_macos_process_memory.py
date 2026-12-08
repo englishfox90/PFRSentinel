@@ -59,14 +59,23 @@ def test_real_counters_on_macos():
 @darwin_only
 def test_footprint_follows_a_held_allocation():
     import mmap
-    before = mpm.read_task_vm_info()['private_mb']
     # A fresh anonymous mapping: malloc/numpy can be served from pages the
     # process already owns (a worker that ran the ML tests holds GBs of freed
-    # heap), which leaves the footprint unchanged.
+    # heap), which leaves the footprint unchanged. The rise is also read back
+    # as the fall on unmapping: other memory in a shared xdist worker can be
+    # released while the mapping is filled (PR #202's macOS run read a 163 MB
+    # drop across a held 200 MB), but rarely in the instant of the unmap.
     size = 200 * 1024 * 1024
-    held = mmap.mmap(-1, size)
-    for off in range(0, size, mmap.PAGESIZE):
-        held[off] = 1
-    during = mpm.read_task_vm_info()['private_mb']
-    held.close()
-    assert during - before > 150
+    deltas = []
+    for _ in range(3):
+        before = mpm.read_task_vm_info()['private_mb']
+        held = mmap.mmap(-1, size)
+        for off in range(0, size, mmap.PAGESIZE):
+            held[off] = 1
+        during = mpm.read_task_vm_info()['private_mb']
+        held.close()
+        after = mpm.read_task_vm_info()['private_mb']
+        deltas.append((during - before, during - after))
+        if max(deltas[-1]) > 150:
+            break
+    assert max(max(d) for d in deltas) > 150, deltas
