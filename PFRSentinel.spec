@@ -246,6 +246,9 @@ added_files = [
     ('assets/fonts/MountainsofChristmas-Bold.ttf', 'assets/fonts'),
     ('assets/fonts/Apache-MountainsofChristmas.txt', 'assets/fonts'),
     # ML models (ONNX format for production)
+    # v2 = DINOv2 roof model (Apache 2.0, licence beside it); v1 is the fallback
+    ('ml/models/roof_classifier_v2.onnx', 'ml/models'),
+    ('ml/models/LICENSE-dinov2.txt', 'ml/models'),
     ('ml/models/roof_classifier_v1.onnx', 'ml/models'),
     ('ml/models/sky_classifier_v1.onnx', 'ml/models'),
     # All-sky overlay catalog data
@@ -406,7 +409,7 @@ hiddenimports = [
     'ui.controllers', 'ui.system_tray_qt',
     
     # --- ML modules ---
-    'ml', 'ml.roof_classifier', 'ml.sky_classifier',
+    'ml', 'ml.roof_classifier', 'ml.roof_classifier_dino', 'ml.sky_classifier',
     'onnxruntime',
 ] + fluent_hiddenimports + requests_hiddenimports + jaraco_hiddenimports + platformdirs_hiddenimports + onnx_hiddenimports + posthog_hiddenimports + backoff_hiddenimports + otel_hiddenimports + scipy_hiddenimports + google_hiddenimports
 
