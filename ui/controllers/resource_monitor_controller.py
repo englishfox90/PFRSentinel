@@ -17,6 +17,7 @@ public accessor on each. Every gauge is guarded — a missing attribute means
 """
 from PySide6.QtCore import QObject, QTimer
 
+from services.memory_timeline import resource_timeline
 from services.logger import app_logger
 from services.resource_monitor import (
     DEFAULT_SAMPLE_INTERVAL_S, MemoryTrace, ResourceMonitor)
@@ -151,6 +152,7 @@ class ResourceMonitorController(QObject):
         if report.warning:
             app_logger.warning(report.warning)
         self._telemetry.observe(report.sample)
+        resource_timeline.add(report.sample)
         if report.warning:
             self._send('memory_growth_detected', report.sample)
         elif reason is None and self._telemetry.periodic_due():

@@ -72,7 +72,7 @@ PFR Sentinel writes a `Resources:` line to the log at start-up, when capture sta
 - **working set** is the number Task Manager's Memory column shows. Windows leaves pages resident after a frame is processed even though the app has finished with them, so this figure sits near the peak of the last frame and drops when the app asks Windows to trim it (after capture stops). It is not a measure of what the app is holding.
 - **private** is the memory the app has actually claimed. If this figure rises line after line while capture runs, something is holding on to frames; if it stays flat while the working set is high, nothing is being retained.
 
-The rest of the line gives the CPU share since the previous line and how many frames the all-sky calibration, meteor detection and timelapse queues are holding. A **Memory growth** warning appears if the private figure keeps rising for most of an hour. When reporting a memory problem, attach a [diagnostics bundle](Diagnostics-Export): the log lines and the latest figures are both included.
+The rest of the line gives the CPU share since the previous line and how many frames the all-sky calibration, meteor detection and timelapse queues are holding. A **Memory growth** warning appears if the private figure keeps rising for most of an hour. When reporting a memory problem, attach a [diagnostics bundle](Diagnostics-Export): the log lines and the latest figures are both included, and from the next release the memory of each recent frame and the figures from the last 48 hours as well.
 
 ---
 
