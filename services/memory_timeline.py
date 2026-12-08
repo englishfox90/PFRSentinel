@@ -242,9 +242,13 @@ def memory_report_files(work_dir: str) -> Dict[str, str]:
                 fh.write(to_csv(rows, fields))
             files[f'memory/{name}'] = path
     except Exception as e:
-        now['error'] = str(e)
+        # The type only: a message can carry the temp path, and so the user name.
+        now['error'] = type(e).__name__
     path = os.path.join(work_dir, 'now.json')
-    with open(path, 'w', encoding='utf-8') as fh:
-        json.dump(now, fh, indent=2, default=str)
-    files['memory/now.json'] = path
+    try:
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(now, fh, indent=2, default=str)
+        files['memory/now.json'] = path
+    except OSError:
+        pass
     return files

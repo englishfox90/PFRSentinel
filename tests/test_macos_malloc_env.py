@@ -38,6 +38,27 @@ def test_env_carries_the_setting_and_the_mark():
     assert m.restart_env({}, frozen=True)['PYINSTALLER_RESET_ENVIRONMENT'] == '1'
 
 
+@pytest.fixture(autouse=True)
+def _no_debugger(monkeypatch):
+    # apply_at_startup stands down under a trace function (a debugger, or a
+    # coverage run); these tests are about everything else.
+    monkeypatch.setattr(m.sys, 'gettrace', lambda: None)
+
+
+def test_source_run_keeps_interpreter_options_and_wrappers():
+    orig = ['python3', '-X', 'dev', '-m', 'cProfile', 'main.py', '--tray']
+    got = m.restart_argv(['main.py', '--tray'], '/venv/bin/python', frozen=False, orig_argv=orig)
+    assert got == ['/venv/bin/python', '-X', 'dev', '-m', 'cProfile', 'main.py', '--tray']
+
+
+def test_never_under_a_debugger(monkeypatch):
+    monkeypatch.setattr(m.sys, 'gettrace', lambda: (lambda *a: None))
+
+    def never(*_):
+        raise AssertionError('exec')
+    assert not m.apply_at_startup(never, environ={}, argv=['main.py'], platform='darwin')
+
+
 def test_apply_execs_once_with_the_setting():
     calls = []
     assert m.apply_at_startup(lambda exe, argv, env: calls.append((exe, argv, env)),
@@ -66,6 +87,7 @@ def test_status_line_only_on_macos():
     assert 'on' in m.status_line({}, 'darwin')
 
 
+@pytest.mark.skipif(sys.platform == 'win32', reason='Windows execve spawns a child and does not quote arguments')
 def test_real_exec_restarts_the_script_once(tmp_path):
     # platform='darwin' so the exec runs on every CI runner; elsewhere the
     # variable is simply ignored by the C library.

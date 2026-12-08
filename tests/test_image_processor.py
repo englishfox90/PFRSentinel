@@ -701,3 +701,21 @@ def test_clean_frame_never_gets_the_timestamp_or_overlays(worker, tmp_path, mode
     assert clean.tobytes() == before
     assert frame.tobytes() == before
     assert overlaid.convert('RGB').tobytes() != Image.new('RGB', (400, 300), (30, 40, 50)).tobytes()
+
+
+def test_rgba_clean_frame_never_gets_the_overlays_without_a_timestamp(worker, tmp_path):
+    # The timestamp guard copies first when it runs; this case reaches the
+    # RGBA guard alone (add_overlays draws on an RGBA input in place).
+    worker._main_window = None
+    frame = Image.new('RGBA', (400, 300), (30, 40, 50, 255))
+    before = frame.tobytes()
+    cfg = _base_config(tmp_path, {'enabled': False})
+    cfg['overlays'] = [{'type': 'text', 'text': 'XXXXXXXX', 'anchor': 'Top-Left',
+                        'font_size': 40, 'color': 'white'}]
+    timelapse = []
+    worker.timelapse_ready.connect(lambda clean, overlaid: timelapse.append((clean, overlaid)))
+
+    worker._process_task(ImageProcessingTask(frame, {'FILENAME': 'f.png'}, cfg))
+
+    clean, _overlaid = timelapse[0]
+    assert clean.tobytes() == before and frame.tobytes() == before

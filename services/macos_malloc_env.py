@@ -14,8 +14,9 @@ changed nothing.
 
 libmalloc reads its settings once, when the process starts, so the app
 replaces itself (``execve``: same PID, nothing has run yet) with the setting
-in its environment. Processes it starts inherit it, so a restart does not
-exec again. ``PFR_MALLOC_LARGE_CACHE=1`` keeps the cache.
+in its environment. Processes it starts (ffmpeg, the self-restart waiter and
+the app it relaunches) inherit the setting and the mark, so a restart does not
+exec again. Not under a debugger. ``PFR_MALLOC_LARGE_CACHE=1`` keeps the cache.
 """
 from __future__ import annotations
 
@@ -37,10 +38,17 @@ def needs_restart(environ: Mapping[str, str], platform: str = sys.platform) -> b
     return any(environ.get(k) != v for k, v in SETTINGS.items())
 
 
-def restart_argv(argv: List[str], executable: str, frozen: bool) -> List[str]:
-    """The argv that starts this same command again."""
+def restart_argv(argv: List[str], executable: str, frozen: bool,
+                 orig_argv: Optional[List[str]] = None) -> List[str]:
+    """The argv that starts this same command again.
+
+    A source run repeats the interpreter's own command line (``sys.orig_argv``)
+    so ``-X`` options and ``-m`` wrappers survive; only the interpreter path
+    is made absolute."""
     if frozen:
         return [executable] + list(argv[1:])
+    if orig_argv:
+        return [executable] + list(orig_argv[1:])
     return [executable, os.path.abspath(argv[0])] + list(argv[1:])
 
 
@@ -65,12 +73,17 @@ def apply_at_startup(execve: Callable = os.execve, environ: Optional[Mapping[str
     environ = os.environ if environ is None else environ
     if not needs_restart(environ, platform):
         return False
+    if sys.gettrace() is not None:
+        # Under a debugger: an exec would drop the session without a word.
+        return False
     frozen = bool(getattr(sys, 'frozen', False))
+    orig_argv = getattr(sys, 'orig_argv', None) if argv is None else None
     argv = sys.argv if argv is None else argv
     if not argv or not argv[0]:
         return False
     try:
-        execve(sys.executable, restart_argv(argv, sys.executable, frozen), restart_env(environ, frozen))
+        execve(sys.executable, restart_argv(argv, sys.executable, frozen, orig_argv),
+               restart_env(environ, frozen))
     except OSError:
         return False
     return True

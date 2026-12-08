@@ -25,8 +25,9 @@ sys.path.insert(0, project_root)
 def _apply_macos_malloc_env():
     """Re-exec with libmalloc's large-block cache off (macOS, issue #191).
 
-    Before Qt and numpy load. The services package opens the log file on
-    import; the exec'd process opens it again, nothing is written first."""
+    Before Qt and numpy load. Importing the services package starts the
+    logger (it opens the log and may prune old files); its handles close on
+    exec and the replacement process opens them again."""
     from services.macos_malloc_env import apply_at_startup
     apply_at_startup()
 
@@ -226,6 +227,9 @@ def main():
 
     # Headless mode - no GUI at all
     if args.headless:
+        from services.macos_malloc_env import status_line
+        if status_line():
+            app_logger.info(status_line())
         from services.headless_runner import run_headless
         success = run_headless(auto_stop=args.auto_stop)
         sys.exit(0 if success else 1)
