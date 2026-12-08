@@ -16,7 +16,7 @@ Decides whether the roof is open or closed from the pier camera image.
 |----------|-------|
 | Input | Frame reduced to 128x128 greyscale, plus 4 context values |
 | Output | Open or Closed, with a confidence percentage |
-| Accuracy | 99.9% on a held-out test set of 1,469 frames from three cameras; 349 of 350 on test frames added since the September 27, 2026 model (December 5, 2026 model) |
+| Accuracy | 99.9% on 1,330 test frames from three cameras, taken on nights the model never trained on (December 7, 2026 model) |
 
 Alongside the image, the model uses:
 

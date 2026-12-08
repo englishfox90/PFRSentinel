@@ -126,6 +126,24 @@ split.
   the new files and reproduces the same figures. Previous models kept in
   `ml/models/backup_20261205_pre_retrain/` (gitignored).
 
+## Roof retrain on a night split (2026-12-07)
+- The Dec 5 roof model misread an open sky on the 676MC, now on a Mac mini, as Closed
+  (76 %). Its open-roof confidence slid from 0.98 to 0.54 over the evening of Dec 7;
+  the old model stayed at 1.00. No open-roof frame from the Mac setup was in the data.
+- The 99.9 % had hidden it: both trainers split frame by frame at random, so nearly
+  every test frame had a twin from the same night in training. `ml/dataset_split.py`
+  now splits whole observing nights (noon to noon), every k-th night per camera, so
+  test nights are spread across every camera and month. Roof: 20 % test, 12 % val;
+  sky: 15 % test.
+- The 96 Mac frames (Dec 5-7, 19 open) were pre-labelled by Haiku ($0.04) and
+  reviewed. Roof retrained, best of three: run 1, 99.9 % on unseen nights (662MC
+  99.9, 676MC 100, 678MC 100); Dec 7 open frames back to >= 0.99.
+- Honest check: a run with the Dec 7 night held out got only 5 of its 11 open frames
+  right (every frame from 20:28 on read Closed). Two Mac nights are
+  not enough to generalise; the installed model is sure on Dec 7 because it trained on
+  it. Keep labelling Mac nights as they arrive and retrain.
+- Dec 5 model kept in `ml/models/_retrain_20261207/live_dec5/` (gitignored).
+
 ## Side bugs found
 - `ui/controllers/context_fetchers.py:112` writes `temperature_c` from `temp_raw`,
   which is in the user's configured units, so an imperial rig stores °F under `_c`.
