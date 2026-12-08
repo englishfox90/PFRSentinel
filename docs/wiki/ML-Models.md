@@ -12,13 +12,17 @@ ML analysis is a Beta feature and is off by default. Turn it on with **Enable ML
 
 Decides whether the roof is open or closed from the pier camera image.
 
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> The roof classifier is now built on DINOv2, an image model pretrained by Meta on 142 million photos, with its last layers trained on pier camera frames from several observatories. Its strength is rigs it has never seen: with a whole camera left out of training it still read that camera's frames 98.8–100% right, where the previous model fell to 78% on one of them. It looks at the image only; the context values below are no longer used for the roof. The model file is 22.5 MB and takes about 25 ms per frame.
+
 | Property | Value |
 |----------|-------|
-| Input | Frame reduced to 128x128 greyscale, plus 4 context values |
+| Input | Frame reduced to 256x256 greyscale (centre-cropped to a square first) |
 | Output | Open or Closed, with a confidence percentage |
-| Accuracy | 99.9% on 1,330 test frames from three cameras, taken on nights the model never trained on (December 7, 2026 model) |
+| Accuracy | 99.9% on 1,413 test frames from three cameras, taken on nights the model never trained on (December 8, 2026 model) |
 
-Alongside the image, the model uses:
+In version 3.8.0 and earlier the roof model is a small network that reads a 128x128 frame plus four context values:
 
 | Context value | Description |
 |---------------|-------------|
@@ -27,9 +31,7 @@ Alongside the image, the model uses:
 | Night flag | Whether it is astronomical night at your location (sun more than 18° below the horizon), from the latitude and longitude in [Weather Setup](Weather-Setup). With no location set, the PC clock between 22:00 and 05:00. |
 | Hour | Hour of day from the PC clock. |
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
-> The night flag follows real twilight at the observatory. Earlier versions used the PC clock (20:00 to 06:00), which disagrees with the sky by up to several hours depending on season and latitude, and this flag is what tips a borderline frame. Set your location under Weather Setup for it to apply. The September 27, 2026 models were trained with the corrected flag; the models shipped before that were trained on the clock-based one, for which the corrected flag is still closer to what they learned than the clock was.
+The sky classifier still uses these values; see below.
 
 ### Sky Classifier
 

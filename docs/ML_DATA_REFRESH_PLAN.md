@@ -144,6 +144,29 @@ split.
   it. Keep labelling Mac nights as they arrive and retrain.
 - Dec 5 model kept in `ml/models/_retrain_20261207/live_dec5/` (gitignored).
 
+## Roof model v2: DINOv2 (2026-12-08)
+- Why: a small CNN trained from scratch learns each rig's look. Left one camera out at a
+  time it fell to 78 % on the 662MC; a ResNet18 did no better (79.8 %). Frozen
+  DINOv2-small features with a logistic regression held 98.8-100 % on every left-out
+  camera; fine-tuning its last 2 blocks with our labels took the 662MC to 99.6 %. The
+  last 4 blocks were no better than 2; arcsinh stretch and the 4 context values added
+  nothing; a per-site kNN memory added little over the global model.
+- Jamie Moon's Nov upload (509 frames: 390 x 662MC, 110 x 676MC) imported and labelled
+  first: 7,937 labelled frames.
+- `ml/train_roof_dino.py`: blocks 0-7 frozen and cached as float16 tokens, last 2 blocks
+  + norm (lr 1e-5) and a linear head on [CLS, mean patch] (lr 1e-3), AdamW wd 0.05,
+  class-balanced sampling, best epoch on val loss. Night split per camera: 99.93 % on
+  1,413 test frames (one 662MC open frame at dusk read 0.25), 2 s per epoch on the GPU.
+- Export: the graph takes the app's 256 px percentile-stretched plane and does the
+  224 px resize, RGB repeat and ImageNet normalisation itself. int8 dynamic quantisation:
+  86.7 MB -> 22.5 MB, 41 -> 25 ms/frame on 2 CPU threads, no decision changed on the
+  test set or the 96 Mac frames (max probability shift 0.085).
+- `ml_service` loads v2 when present, v1 otherwise; `RoofDinoClassifier.predict` keeps
+  `RoofClassifier`'s call and `RoofPrediction`, so the gate, the safety monitor and the
+  notifications see the same output.
+- Next: run the sky model through the same leave-one-camera-out test; it is the same
+  kind of small network and has the same weakness.
+
 ## Side bugs found
 - `ui/controllers/context_fetchers.py:112` writes `temperature_c` from `temp_raw`,
   which is in the user's configured units, so an imperial rig stores °F under `_c`.

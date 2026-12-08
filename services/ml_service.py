@@ -92,25 +92,24 @@ class MLService:
             return False
         
         try:
+            models_dir = Path(__file__).parent.parent / "ml" / "models"
+            # v2 (DINOv2) holds up on rigs it never saw; v1 (small CNN) stays as
+            # the fallback for a build or checkout without the v2 file.
+            dino_path = models_dir / "roof_classifier_v2.onnx"
+            if dino_path.exists():
+                from ml.roof_classifier_dino import RoofDinoClassifier
+                self._roof_classifier = RoofDinoClassifier.load(str(dino_path))
+                app_logger.info(f"ML Service: Loaded roof classifier from {dino_path.name}")
+                return True
+
             from ml.roof_classifier import RoofClassifier
-            
-            # Look for model file - prefer ONNX for production (lighter runtime)
-            model_paths = [
-                Path(__file__).parent.parent / "ml" / "models" / "roof_classifier_v1.onnx",
-                Path(__file__).parent.parent / "ml" / "models" / "roof_classifier_v1.pth",
-            ]
-            
-            model_path = None
-            for p in model_paths:
-                if p.exists():
-                    model_path = p
-                    break
-            
+            model_path = next((p for p in (models_dir / "roof_classifier_v1.onnx",
+                                           models_dir / "roof_classifier_v1.pth") if p.exists()), None)
             if model_path is None:
                 self._roof_error = "Roof model file not found"
                 app_logger.warning(f"ML Service: {self._roof_error}")
                 return False
-            
+
             self._roof_classifier = RoofClassifier.load(str(model_path))
             app_logger.info(f"ML Service: Loaded roof classifier from {model_path.name}")
             return True
