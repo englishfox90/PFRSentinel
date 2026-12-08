@@ -58,9 +58,15 @@ def test_real_counters_on_macos():
 
 @darwin_only
 def test_footprint_follows_a_held_allocation():
-    np = pytest.importorskip("numpy")
+    import mmap
     before = mpm.read_task_vm_info()['private_mb']
-    held = np.ones(200 * 1024 * 1024 // 8)          # 200 MB, every page touched
+    # A fresh anonymous mapping: malloc/numpy can be served from pages the
+    # process already owns (a worker that ran the ML tests holds GBs of freed
+    # heap), which leaves the footprint unchanged.
+    size = 200 * 1024 * 1024
+    held = mmap.mmap(-1, size)
+    for off in range(0, size, mmap.PAGESIZE):
+        held[off] = 1
     during = mpm.read_task_vm_info()['private_mb']
-    del held
+    held.close()
     assert during - before > 150
