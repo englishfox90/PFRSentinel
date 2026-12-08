@@ -17,8 +17,13 @@ def load_classifiers():
     roof = sky = None
     try:
         from .roof_classifier import RoofClassifier
-        path = MODELS_DIR / 'roof_classifier_v1.pth'
+        from .roof_classifier_dino import RoofDinoClassifier
+        path = MODELS_DIR / 'roof_classifier_v2.onnx'
         if path.exists():
+            roof = RoofDinoClassifier.load(path)
+            app_logger.info(f"Loaded roof classifier from {path}")
+        path = MODELS_DIR / 'roof_classifier_v1.pth'
+        if roof is None and path.exists():
             roof = RoofClassifier.load(str(path), image_size=128)
             app_logger.info(f"Loaded roof classifier from {path}")
     except Exception as e:

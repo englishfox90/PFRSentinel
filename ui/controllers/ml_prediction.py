@@ -53,8 +53,15 @@ def _init_roof_classifier():
     
     try:
         from ml.roof_classifier import RoofClassifier
-        
-        # Look for model file
+
+        dino_path = Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v2.onnx"
+        if dino_path.exists():
+            from ml.roof_classifier_dino import RoofDinoClassifier
+            _roof_classifier = RoofDinoClassifier.load(dino_path)
+            ROOF_ML_AVAILABLE = True
+            app_logger.info(f"ML Prediction: Loaded roof classifier from {dino_path.name}")
+            return True
+
         model_paths = [
             Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v1.pth",
             Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v1.onnx",

@@ -162,7 +162,7 @@ New functionality gets a new file when it has a distinct responsibility — don'
 
 ### ML module
 Phase 1–3 complete; Phase 4 future:
-- **Phase 1**: Roof open/closed (CNN, 99.9% on 1,330 frames from held-out nights; retrained 2026-12-07 with the first 676MC frames from the Mac mini rig, split by whole night per camera — `ml/dataset_split.py`, so near-identical frames of one night never sit on both sides)
+- **Phase 1**: Roof open/closed — since 2026-12-08 `roof_classifier_v2.onnx`: DINOv2-small (Apache 2.0, licence in `ml/models/LICENSE-dinov2.txt`) with its last 2 blocks fine-tuned + a linear head, int8-quantised (22.5 MB, ~25 ms/frame on 2 CPU threads), trained by `ml/train_roof_dino.py`, served by `ml/roof_classifier_dino.py`; 99.9% on 1,413 frames from held-out nights, and 98.8–100% on a whole camera left out of training where the old CNN fell to 78%. Pixels only — the 4 context values added nothing. The v1 CNN (`roof_classifier_v1.onnx`, 128 px + 4 context values) stays as the fallback when v2 is absent. Splits are by whole night per camera (`ml/dataset_split.py`), so near-identical frames of one night never sit on both sides
 - **Phase 2**: Sky conditions (90.3%), stars (96.0%), moon (93.4%) on the 472-frame test set of the 2026-12-05 retrain, which adds the community 662MC / 678MC rigs (the Sep model scored 85.2% on it) — ImageNet-pretrained ResNet18 trunk since 2026-09-27 (`ml/sky_backbone_net.py`, trained by `ml/train_sky_backbone.py`); the from-scratch CNN in `ml/train_sky_classifier.py` is kept for comparison and scored ~82% on the Sep 2026 split
 - **Phase 3**: Dev-mode integration that saves calibration JSON + FITS per frame
 - **Phase 4** (future): Stretch recipe prediction
@@ -364,6 +364,7 @@ under the heading; the tag-time agent removes those notes once the feature ships
 | `test_settings.py` | 11 | `config` — JSON save/load, merge, defaults |
 | `test_webserver.py` | 13 | `web_output` — HTTP server, ETag, status JSON (`requires_network`) |
 | `test_ml_classifiers.py` | 6 | `ml.roof_classifier` / `ml.sky_classifier` + the dev-only `ui/controllers/ml_prediction.py` loader — ONNX load + inference smoke tests (`requires_ml_models`) |
+| `test_roof_classifier_dino.py` | 9 | `roof_classifier_dino` — the 256 px percentile-stretched input (wide, RGB and flat frames, the frame never written), logit → `RoofPrediction` (no overflow on a huge logit), `ml_service` prefers v2 over v1; the real int8 model runs (`requires_ml_models`) |
 | `test_api_auth.py` | 43 | `api_auth` — bearer compare, Host allow-list, token minting, redaction |
 | `test_api_control.py` | 51 | `api_control` — command validation, idempotency, `wait` semantics, OpenAPI catalog |
 | `test_web_control.py` | 33 | `web_control` — control routes, auth matrix, no-CORS regression guard |
