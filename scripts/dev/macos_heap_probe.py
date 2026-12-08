@@ -37,8 +37,8 @@ SIZE = 3552
 def footprint_mb():
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
     from services.macos_process_memory import read_task_vm_info
-    info = read_task_vm_info() or {}
-    return round(info.get('phys_footprint', -1) / 2**20) if info.get('phys_footprint', -1) > 0 else None
+    private = (read_task_vm_info() or {}).get('private_mb', -1)
+    return round(private) if private > 0 else None
 
 
 def relieve():
