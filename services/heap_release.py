@@ -3,11 +3,15 @@ Hand freed heap back to the operating system after each frame.
 
 A frame's temporaries are freed when it is done, but the C allocator keeps
 the pages for reuse rather than returning them. The issue #191 memory
-profile (2026-12-08, 3552 px frames on Linux) measured ~250 MB of private
-memory that was freed-but-kept while capturing; ``malloc_trim(0)`` returned
-all of it, with the next frame's peak unchanged. That retained memory is
-what the operator's memory figure and the resource monitor's growth warning
-see.
+profile (2026-12-08, 3552 px frames on Linux) measured 170-250 MB of private
+memory that was freed-but-kept while capturing; ``malloc_trim(0)`` from the
+processing worker returned 190-430 MB per call at 4-10 ms (max 28 ms), with
+the next frame's peak unchanged. Memory freed later by other threads waits
+for the next frame's call.
+
+On Linux that retention is what RSS and the resource monitor's private
+figure (RssAnon) see. Whether the macOS call lowers phys_footprint has not
+been measured.
 
 * Linux (glibc): ``malloc_trim(0)`` — releases the free top of every arena
   and madvises free pages inside them.

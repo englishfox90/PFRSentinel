@@ -7,7 +7,7 @@ import numpy as np
 from datetime import datetime
 
 # Moved to services/image_stats.py (histogram-based); re-exported for callers.
-from services.image_stats import calculate_image_stats  # noqa: F401
+from ..image_stats import calculate_image_stats  # noqa: F401
 
 
 class SDKTimeoutError(Exception):

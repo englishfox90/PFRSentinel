@@ -127,6 +127,31 @@ def release_free_heap():
         pass
 
 
+class Sampler:
+    """Private memory every ``interval`` seconds on its own thread: one
+    sample at an arbitrary point in the frame cycle read anywhere from the
+    trough to the peak (377-730 MB within one run)."""
+
+    def __init__(self, interval=0.05):
+        import threading
+        self._values, self._stop = [], threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(interval,), daemon=True)
+        self._thread.start()
+
+    def _run(self, interval):
+        while not self._stop.wait(interval):
+            self._values.append(memory()['private'])
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join(2)
+        v = sorted(self._values)
+        if not v:
+            return {}
+        return {'n': len(v), 'mean': sum(v) / len(v), 'min': v[0],
+                'p95': v[min(len(v) - 1, int(0.95 * len(v)))], 'max': v[-1]}
+
+
 # --------------------------------------------------------------------------- #
 #  Large-buffer inventory                                                      #
 # --------------------------------------------------------------------------- #
@@ -151,9 +176,11 @@ def _holder(obj, skip):
 
 
 def inventory(min_mb=4.0):
-    """Every live numpy array / PIL image / byte buffer of at least min_mb,
-    with what refers to it. An empty holder list means only C code (Qt,
-    a queued signal) holds it."""
+    """Live PIL images and memoryviews of at least min_mb, with what refers
+    to them. numpy arrays, bytes and bytearrays are not gc-tracked, so the
+    collector cannot list them: this is a partial census, never proof that
+    nothing else is held. An empty holder list means only C code (Qt, a
+    queued signal) holds the object."""
     import numpy as np
     from PIL import Image
     gc.collect()
@@ -211,6 +238,16 @@ def build_config(args, overrides, outdir, app_dir, real):
             if os.path.exists(os.path.join(real, name)):
                 shutil.copy2(os.path.join(real, name), app_dir)
         cfg.pop('alpaca_camera', None)
+        overlay = cfg.setdefault('allsky_overlay', {})
+        cal = overlay.get('calibration_file') or ''
+        if cal and os.path.isfile(cal):
+            shutil.copy2(cal, os.path.join(app_dir, os.path.basename(cal)))
+            overlay['calibration_file'] = os.path.join(app_dir, os.path.basename(cal))
+        elif cal:
+            overlay['calibration_file'] = ''
+        # Every path into the real folder points at the copy instead: a
+        # calibration refinement or a library write must never reach it.
+        cfg = _repoint(cfg, real, app_dir)
         if args.exposure_ms:
             for prof in cfg.get('camera_profiles', {}).values():
                 if isinstance(prof, dict):
@@ -231,9 +268,27 @@ def build_config(args, overrides, outdir, app_dir, real):
     return cfg
 
 
-def ensure_calibration(width):
+def _repoint(value, real, copy):
+    if isinstance(value, dict):
+        return {k: _repoint(v, real, copy) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_repoint(v, real, copy) for v in value]
+    if isinstance(value, str) and value and os.path.isabs(value):
+        try:
+            if os.path.commonpath([os.path.realpath(value), os.path.realpath(real)]) == os.path.realpath(real):
+                return os.path.join(copy, os.path.relpath(os.path.realpath(value), os.path.realpath(real)))
+        except ValueError:
+            pass
+    return value
+
+
+def ensure_calibration(cfg, width):
+    """The overlay loads only ``allsky_overlay.calibration_file``: point it at
+    the copied calibration, or a synthetic one when there is none."""
     from services.app_config import get_calibration_path
-    path = get_calibration_path()
+    overlay = cfg.setdefault('allsky_overlay', {})
+    path = overlay.get('calibration_file') or get_calibration_path()
+    overlay['calibration_file'] = path
     if os.path.exists(path):
         return
     from services.allsky.fisheye import FisheyeModel
@@ -263,10 +318,14 @@ def child(args):
     outdir = os.path.join(root, 'out')
     os.makedirs(outdir, exist_ok=True)
     cfg = build_config(args, overrides, outdir, app_dir, real)
+    if cfg.get('allsky_overlay', {}).get('enabled'):
+        ensure_calibration(cfg, args.width)
     with open(os.path.join(app_dir, 'config.json'), 'w', encoding='utf-8') as fh:
         json.dump(cfg, fh, indent=1)
-    if cfg.get('allsky_overlay', {}).get('enabled'):
-        ensure_calibration(args.width)
+    # No update check: it reaches the network and is not what is measured.
+    from services import update_checker
+    update_checker.UpdateChecker.check_for_update = lambda *a, **k: None
+    update_checker.UpdateChecker.start_delayed_check = lambda *a, **k: None
 
     marks = {'python': memory()}
     from PySide6.QtCore import QEventLoop
@@ -290,6 +349,7 @@ def child(args):
     pump(5)
     gc.collect()
     marks['idle'] = memory()
+    sampler = Sampler()
     win.start_capture()
     t0, last, frames = time.time(), win.image_count, []
     reset_peak()
@@ -305,6 +365,7 @@ def child(args):
             last = win.image_count
             reset_peak()
     pump(2)
+    marks['capturing_samples'] = sampler.stop()
     gc.collect()
     marks['capturing'] = memory()
     try:
@@ -359,25 +420,34 @@ def plan(args):
 
 def summarise(results, reference):
     def steady(r):
+        samples = r['marks'].get('capturing_samples') or {}
+        if samples:
+            return samples['mean']
         fr = r['frames'][2:] or r['frames']
         return statistics.median(f['private'] for f in fr) if fr else float('nan')
+
+    def p95(r):
+        return (r['marks'].get('capturing_samples') or {}).get('p95', float('nan'))
 
     def peak(r):
         return max((f['peak'] for f in r['frames']), default=float('nan'))
 
     ref = results.get(reference)
-    print(f"\n{'run':22} {'frames':>6} {'idle':>6} {'steady':>7} {'peak':>6} "
-          f"{'released':>8} {'stopped':>7} {'Δsteady':>8} {'Δreleased':>9}")
+    print(f"\n{'run':22} {'frames':>6} {'idle':>6} {'mean':>6} {'p95':>6} {'peak':>6} "
+          f"{'released':>8} {'stopped':>7} {'Δmean':>6} {'Δreleased':>9}")
     for name, r in results.items():
         m = r['marks']
         d1 = steady(r) - steady(ref) if ref else 0
         d2 = m['capturing_released']['private'] - ref['marks']['capturing_released']['private'] if ref else 0
-        print(f"{name:22} {len(r['frames']):6} {m['idle']['private']:6.0f} {steady(r):7.0f} "
-              f"{peak(r):6.0f} {m['capturing_released']['private']:8.0f} "
-              f"{m['stopped']['private']:7.0f} {d1:+8.0f} {d2:+9.0f}")
-    print("\nMB, private memory (Linux RssAnon / macOS phys_footprint); peak is RSS"
-          " (per frame on Linux, high-water mark on macOS);\n'released' = while"
-          " capturing, after the allocator returned freed heap. Δ vs", reference)
+        print(f"{name:22} {len(r['frames']):6} {m['idle']['private']:6.0f} {steady(r):6.0f} "
+              f"{p95(r):6.0f} {peak(r):6.0f} {m['capturing_released']['private']:8.0f} "
+              f"{m['stopped']['private']:7.0f} {d1:+6.0f} {d2:+9.0f}")
+    print("\nMB. mean / p95: private memory (Linux RssAnon / macOS phys_footprint)"
+          " sampled every 50 ms while capturing.\npeak: RSS high-water mark, file"
+          " pages included (per frame on Linux, whole run on macOS), so not"
+          " comparable with private.\nreleased: one sample after the allocator"
+          " returned freed heap; idle, stopped: one sample each.\nSingle-feature"
+          " differences under ~50 MB are within run-to-run noise. Δ vs", reference)
     for name, r in results.items():
         inv = r['marks'].get('inventory') or []
         print(f"\n[{name}] gauges {r['marks'].get('gauges')}")

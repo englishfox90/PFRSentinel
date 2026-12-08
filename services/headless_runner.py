@@ -18,6 +18,7 @@ from .config import Config
 from .camera import ZWOCamera
 from .camera.camera_utils import get_selected_camera_name
 from .camera.camera_source import active_camera_profile, alpaca_settings, camera_source, is_alpaca
+from .heap_release import release_free_heap
 from .headless_alpaca import after_failed_frame, log_failure_trace, note_good_frame, open_alpaca_camera
 from .capture_schedule_window import gate_for_config
 from .output_crop import METADATA_KEY as CROP_METADATA_KEY, apply_output_crop
@@ -394,7 +395,6 @@ class HeadlessRunner:
                          f"(capture: {capture_time:.2f}s, process: {process_time:.2f}s)")
                 self._push_capture_status(running=True, state="capturing")
                 img = metadata = None
-                from .heap_release import release_free_heap
                 release_free_heap()
 
                 # Run cleanup if enabled

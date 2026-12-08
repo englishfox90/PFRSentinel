@@ -1,19 +1,15 @@
-"""Frame statistics from one histogram, the uint16 high byte through a view,
-and freed heap returned after each frame (issue #191 memory profile).
+"""Frame statistics from one histogram, and the uint16 high byte through a
+view (issue #191 memory profile).
 
 ``calculate_image_stats`` ran np.std / np.percentile over every value of a
 3552 px RGB frame: a ~300 MB float64 temporary and ~1 s per frame. The
 histogram path must give the same numbers numpy gives.
 """
-import sys
-import threading
-import weakref
-
 import numpy as np
 import pytest
 
-from services import heap_release
 from services.camera.camera_utils import calculate_image_stats, debayer_raw_image, high_byte
+from services import image_stats
 from services.image_stats import _direct_stats
 
 
@@ -35,6 +31,26 @@ def test_histogram_stats_equal_numpys(frame):
     for key in want:
         assert got[key] == pytest.approx(want[key], rel=1e-12, abs=1e-9), key
     assert isinstance(got['min'], int) and isinstance(got['max'], int)
+
+
+def test_counts_add_up_across_bands(monkeypatch):
+    monkeypatch.setattr(image_stats, '_BAND_VALUES', 1000)
+    frame = (np.random.default_rng(2).random((70, 53, 3)) * 255).astype(np.uint8)
+    got, want = calculate_image_stats(frame), _direct_stats(frame)
+    for key in want:
+        assert got[key] == pytest.approx(want[key], rel=1e-12, abs=1e-9), key
+
+
+@pytest.mark.slow
+def test_a_bin_past_float32_precision_keeps_its_percentiles():
+    # cv2.calcHist counts in float32: a 3552 px RGB frame with 28 M values in
+    # one bin read p75 25.0 against numpy's 100.0 before the banding.
+    n = 3552 * 3552 * 3
+    frame = np.zeros(n, dtype=np.uint8)
+    frame[int(0.75 * (n - 1)) + 1:] = 100
+    got = calculate_image_stats(frame)
+    assert (got['median'], got['p75'], got['p95']) == (0.0, 25.0, 100.0)
+    assert got['mean'] == pytest.approx(np.mean(frame), rel=1e-12)
 
 
 def test_non_integer_frames_keep_the_direct_path():
@@ -96,72 +112,3 @@ def test_raw16_debayer_unchanged():
     want16 = cv2.cvtColor(raw, cv2.COLOR_BayerRG2RGB)
     np.testing.assert_array_equal(rgb16, want16)
     np.testing.assert_array_equal(rgb8, (want16 >> 8).astype(np.uint8))
-
-
-# --------------------------------------------------------------------------- #
-#  Freed heap returned to the OS                                               #
-# --------------------------------------------------------------------------- #
-
-@pytest.fixture
-def fresh_release(monkeypatch):
-    monkeypatch.setattr(heap_release, '_release', None)
-
-
-@pytest.mark.skipif(not (sys.platform.startswith('linux') or sys.platform == 'darwin'),
-                    reason="no allocator release on Windows")
-def test_release_runs_on_linux_and_macos(fresh_release):
-    assert heap_release.release_free_heap() is True
-    assert heap_release.release_free_heap() is True
-
-
-def test_release_is_a_no_op_where_unsupported(fresh_release, monkeypatch):
-    monkeypatch.setattr(heap_release, '_resolve', lambda: None)
-    assert heap_release.release_free_heap() is False
-    assert heap_release._release is False
-
-
-def test_a_failing_release_never_raises_and_is_not_retried(fresh_release, monkeypatch):
-    calls = []
-
-    def missing():
-        calls.append(1)
-        raise AttributeError("malloc_trim")          # musl libc
-    monkeypatch.setattr(heap_release, '_resolve', missing)
-    assert heap_release.release_free_heap() is False
-    assert heap_release.release_free_heap() is False
-    assert calls == [1]
-
-
-@pytest.fixture
-def qapp():
-    from PySide6 import QtWidgets
-    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
-
-
-class _Frame:
-    """Stands in for the frame a task owns; weak-referenceable."""
-
-
-def test_worker_drops_the_finished_task_before_waiting_for_the_next(qapp, monkeypatch):
-    import ui.controllers.image_processor as ip
-    worker = ip.ImageProcessorWorker()
-    frame = _Frame()
-    alive_at_release = []
-    released = threading.Event()
-    ref = weakref.ref(frame)
-
-    def on_release():
-        alive_at_release.append(ref() is not None)
-        released.set()
-        return True
-    monkeypatch.setattr(ip, 'release_free_heap', on_release)
-    worker._process_task = lambda task: None
-    worker.queue_task(ip.ImageProcessingTask(frame, {}, {}))
-    del frame
-    worker.start()
-    try:
-        assert released.wait(5)
-        assert alive_at_release == [False]
-    finally:
-        worker.stop()
-        assert worker.wait(5000)

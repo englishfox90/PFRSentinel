@@ -18,8 +18,14 @@ import numpy as np
 _PERCENTILES = (25, 50, 75, 95)
 
 
+# cv2.calcHist counts in float32, exact only up to 2**24 per bin; a dark
+# 3552 px RGB frame (37.9 M values) can put more than that in one bin and
+# move a percentile. Each band stays under it; the sum is float64.
+_BAND_VALUES = 1 << 24
+
+
 def _histogram(img: np.ndarray):
-    """Counts per value for uint8 / uint16 input, else None."""
+    """Counts per value (float64) for uint8 / uint16 input, else None."""
     if img.dtype == np.uint8:
         bins = 256
     elif img.dtype == np.uint16:
@@ -27,12 +33,16 @@ def _histogram(img: np.ndarray):
     else:
         return None
     flat = np.ascontiguousarray(img).reshape(-1, 1)
+    counts = np.zeros(bins, dtype=np.float64)
     try:
         import cv2
-        return cv2.calcHist([flat], [0], None, [bins], [0, bins]).ravel().astype(np.float64)
-    except Exception:
+        for start in range(0, flat.shape[0], _BAND_VALUES):
+            counts += cv2.calcHist([flat[start:start + _BAND_VALUES]], [0], None,
+                                   [bins], [0, bins]).ravel()
+    except ImportError:
         # np.histogram works in fixed-size blocks: small temporaries too.
-        return np.histogram(flat, bins=bins, range=(0, bins))[0].astype(np.float64)
+        counts = np.histogram(flat, bins=bins, range=(0, bins))[0].astype(np.float64)
+    return counts
 
 
 def _percentile(cumulative: np.ndarray, n: int, q: float) -> np.float64:
