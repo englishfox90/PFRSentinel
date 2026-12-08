@@ -20,8 +20,9 @@ Two numbers matter, and they diverge on purpose:
   lowers it without freeing a byte, and Windows never trims it on its own
   while there is no memory pressure — so between trims it sits near the
   high-water mark of everything a frame touched.
-* ``private_mb`` is the process's committed private bytes. A trim cannot
-  touch it, so a private figure that rises sample after sample is retention;
+* ``private_mb`` is the memory the process privately holds: committed
+  private bytes on Windows, phys_footprint on macOS, resident + swapped
+  anonymous pages on Linux. A trim cannot touch it, so a private figure that rises sample after sample is retention;
   a high working set over a flat private figure is cosmetic.
 
 Lines are rate-limited: one goes out when private bytes move by

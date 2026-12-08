@@ -52,20 +52,28 @@ def gray_world_gains(img: np.ndarray, low_pct: float = 5, high_pct: float = 95,
     pixels (intensity between the two percentiles)."""
     ri, gi, bi = _ORDER[channel_order]
     height = img.shape[0]
+
+    def band_intensity(start, stop):
+        band = img[start:stop].astype(np.float32)
+        return (0.299 * band[:, :, ri] + 0.587 * band[:, :, gi]
+                + 0.114 * band[:, :, bi])
+
     intensity = np.empty(img.shape[:2], dtype=np.float32)
     for start, stop in _bands(height):
-        band = img[start:stop].astype(np.float32)
-        intensity[start:stop] = (0.299 * band[:, :, ri] + 0.587 * band[:, :, gi]
-                                 + 0.114 * band[:, :, bi])
-    low, high = np.percentile(intensity, [low_pct, high_pct])
+        intensity[start:stop] = band_intensity(start, stop)
+    # overwrite_input: percentile partitions this plane instead of a 50 MB
+    # copy of it. The mask pass below recomputes each band's intensity with
+    # the same arithmetic, so it sees exactly the values ranked here.
+    low, high = np.percentile(intensity, [low_pct, high_pct], overwrite_input=True)
+    del intensity
 
     sums = np.zeros(3, dtype=np.float64)
     count = 0
     for start, stop in _bands(height):
-        mask = (intensity[start:stop] >= low) & (intensity[start:stop] <= high)
+        band = band_intensity(start, stop)
+        mask = (band >= low) & (band <= high)
         count += int(np.count_nonzero(mask))
         sums += img[start:stop][mask].sum(axis=0, dtype=np.float64)
-    del intensity
 
     # Fallback in case the mid-tones are too few to judge: every pixel.
     if count < 100:

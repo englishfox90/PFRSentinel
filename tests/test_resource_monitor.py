@@ -242,3 +242,20 @@ def test_memory_trace_reports_hotspots_and_growth():
         if not was_tracing:
             trace.stop()
             assert not tracemalloc.is_tracing()
+
+
+@pytest.mark.skipif(not sys.platform.startswith('linux'), reason="/proc is Linux only")
+def test_linux_private_is_anonymous_memory_not_virtual_size():
+    # VmData counted reserved-but-untouched arenas: 2.1 GB on a run holding
+    # 1.07 GB (issue #191 review). Private is RssAnon + VmSwap.
+    fields = {}
+    with open('/proc/self/status') as fh:
+        for line in fh:
+            key, _, rest = line.partition(':')
+            parts = rest.split()
+            if len(parts) == 2 and parts[1] == 'kB':
+                fields[key] = int(parts[0]) / 1024
+    info = performance._proc_status_memory()
+    anon = fields['RssAnon'] + fields.get('VmSwap', 0)
+    assert info['private_mb'] == pytest.approx(anon, abs=16)
+    assert info['private_mb'] < fields['VmData']

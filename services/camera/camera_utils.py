@@ -1,9 +1,13 @@
 """
 Utility functions for ZWO ASI camera operations
 """
+import sys
 import threading
 import numpy as np
 from datetime import datetime
+
+# Moved to services/image_stats.py (histogram-based); re-exported for callers.
+from ..image_stats import calculate_image_stats  # noqa: F401
 
 
 class SDKTimeoutError(Exception):
@@ -203,6 +207,24 @@ def check_clipping(img_array, clipping_threshold=245):
     return clipped_percent, is_clipping
 
 
+def high_byte(rgb16: np.ndarray, dst=None) -> np.ndarray:
+    """``(rgb16 >> 8).astype(np.uint8)`` without the full uint16 temporary.
+
+    On a little-endian uint16 array the high byte is every second byte, so a
+    strided uint8 view of it copied once gives the same pixels: one 38 MB
+    write per 3552 px frame instead of a 76 MB shifted copy plus the cast.
+    """
+    if (rgb16.dtype == np.uint16 and rgb16.flags.c_contiguous
+            and (rgb16.dtype.byteorder == '<'
+                 or (rgb16.dtype.byteorder == '=' and sys.byteorder == 'little'))):
+        view = rgb16.view(np.uint8)[..., 1::2]
+        if dst is not None:
+            np.copyto(dst, view)
+            return dst
+        return np.ascontiguousarray(view)
+    return _write_dst((rgb16 >> 8).astype(np.uint8), dst)
+
+
 def _write_dst(src: np.ndarray, dst) -> np.ndarray:
     """Write src into dst and return dst; return src unchanged when dst is None."""
     if dst is not None:
@@ -221,7 +243,7 @@ def _passthrough_rgb(raw_data, width, height, bayer_pattern, bit_depth, return_r
         img_rgb = np.repeat(plane[:, :, None], 3, axis=2)
     if bit_depth == 16:
         img_rgb_raw16 = _write_dst(img_rgb, dst_rgb16) if return_raw16 else None
-        return _write_dst((img_rgb >> 8).astype(np.uint8), dst_rgb8), img_rgb_raw16
+        return high_byte(img_rgb, dst_rgb8), img_rgb_raw16
     return _write_dst(img_rgb, dst_rgb8), None
 
 
@@ -270,8 +292,8 @@ def debayer_raw_image(raw_data, width, height, bayer_pattern='BGGR', bit_depth=8
 
         if bit_depth == 16:
             img_rgb_raw16 = _write_dst(img_rgb, dst_rgb16) if return_raw16 else None
-            # >> 8 avoids float64 promotion that (/ 257) would cause (~304 MB intermediate)
-            img_rgb = _write_dst((img_rgb >> 8).astype(np.uint8), dst_rgb8)
+            # The high byte, never / 257: that promotes to a ~304 MB float64.
+            img_rgb = high_byte(img_rgb, dst_rgb8)
         else:
             img_rgb_raw16 = None
             img_rgb = _write_dst(img_rgb, dst_rgb8)
@@ -322,25 +344,3 @@ def apply_white_balance(img_rgb, wb_config):
         )
 
     return img_rgb
-
-
-def calculate_image_stats(img_array):
-    """
-    Calculate image statistics for metadata.
-
-    Args:
-        img_array: Image as numpy array
-
-    Returns:
-        Dict with brightness, min, max, std_dev, percentiles
-    """
-    return {
-        'mean': np.mean(img_array),
-        'median': np.median(img_array),
-        'min': int(np.min(img_array)),
-        'max': int(np.max(img_array)),
-        'std_dev': np.std(img_array),
-        'p25': np.percentile(img_array, 25),
-        'p75': np.percentile(img_array, 75),
-        'p95': np.percentile(img_array, 95),
-    }

@@ -39,6 +39,11 @@ def get_process_memory() -> Optional[dict]:
     bytes — the number that tracks real retention, because a trim cannot
     touch it) and ``page_faults``. A counter the platform cannot supply is -1.
     """
+    # psutil reports Linux's VmData (virtual size) as `data`; /proc is exact.
+    if sys.platform.startswith('linux'):
+        info = _proc_status_memory()
+        if info is not None:
+            return info
     try:
         import psutil
         info = psutil.Process(os.getpid()).memory_info()
@@ -127,8 +132,12 @@ def _proc_status_memory() -> Optional[dict]:
         return {
             'working_set_mb': fields['VmRSS'] / _MB,
             'peak_working_set_mb': fields.get('VmHWM', -_MB) / _MB,
-            # VmData is the closest thing to a private commit charge here.
-            'private_mb': fields.get('VmData', -_MB) / _MB,
+            # Private anonymous pages, resident or swapped: what the process
+            # actually holds. VmData (the old reading) is virtual size and
+            # counted reserved-but-untouched arenas — 2.1 GB on a run whose
+            # anonymous memory was 1.07 GB (issue #191 review, 2026-12-08).
+            'private_mb': ((fields['RssAnon'] + fields.get('VmSwap', 0)) / _MB
+                           if 'RssAnon' in fields else -1.0),
             'page_faults': -1,
         }
     except OSError:

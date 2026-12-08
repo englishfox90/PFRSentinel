@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 
 from services.font_loader import load_font
 from services.gc_scheduler import request_full_collect
+from services.heap_release import release_free_heap
 from services.logger import app_logger
 from services.notifications import ERROR, ROOF_CHANGED, NotificationEvent
 from services.preview_scaling import downscale_for_preview
@@ -118,6 +119,11 @@ class ImageProcessorWorker(QThread):
                     continue
                 self._process_task(task)
                 self._queue.task_done()
+                # The task owns the frame (36 MB at 3552 px, more with a raw
+                # 16-bit array): drop it now, not at the next get(), then
+                # return the freed heap to the OS.
+                task = None
+                release_free_heap()
 
                 self._frame_count += 1
                 if self._frame_count % 100 == 0:
