@@ -419,6 +419,19 @@ def build_openapi_spec(*, image_path: str = "/latest", status_path: str = "/stat
                                 "reasons": {"type": "array", "items": {"type": "string"}},
                             },
                         },
+                        "ml_models": {
+                            "type": "object",
+                            "description": "Model version doing each job, null when none is "
+                                           "loaded. 'roof_classifier_v1' means the v2 file is "
+                                           "missing or failed to load and the old fallback "
+                                           "is reading the roof.",
+                            "properties": {
+                                "roof": {"type": "string", "nullable": True,
+                                         "enum": ["roof_classifier_v1", "roof_classifier_v2"]},
+                                "sky": {"type": "string", "nullable": True,
+                                        "enum": ["sky_classifier_v1", "sky_classifier_v2"]},
+                            },
+                        },
                         "conditions": {
                             "type": "object",
                             "description": "Compact imaging-conditions verdict; the full "
@@ -509,7 +522,8 @@ _EXAMPLE_STATUS = """{
     "recovery": { "in_progress": false, "attempts": 0, "unrecoverable": false },
     "last_error": null
   },
-  "health": { "status": "ok", "reasons": [] }
+  "health": { "status": "ok", "reasons": [] },
+  "ml_models": { "roof": "roof_classifier_v2", "sky": "sky_classifier_v2" }
 }"""
 
 _EXAMPLE_WEBHOOK = """{

@@ -1,4 +1,4 @@
-﻿"""
+"""
 ML Prediction integration for Dev Mode
 
 Provides roof state and sky condition predictions from trained ML models 
@@ -20,125 +20,63 @@ Usage:
     if roof_result and roof_result['roof_open']:
         sky_result = predict_sky_condition(image_array, corner_analysis, time_context, moon_context)
 """
-import os
-from pathlib import Path
 from typing import Optional
 import numpy as np
 
 from services.logger import app_logger
 from services.dev_mode_config import is_dev_mode_available
+from services.ml_service import get_ml_service
 
 # ============================================================================
-# Roof Classifier
+# Classifiers: borrowed from the production ML service
 # ============================================================================
+# This loader used to open its own sessions, so a dev build held every model
+# twice (a second DINOv2 session plus the 45 MB ResNet18 sky model). It now
+# uses the ones services/ml_service.py has already loaded.
 
 _roof_classifier = None
 _roof_classifier_error = None
 ROOF_ML_AVAILABLE = False
-
-def _init_roof_classifier():
-    """Initialize the roof classifier singleton on first use."""
-    global ROOF_ML_AVAILABLE, _roof_classifier, _roof_classifier_error
-    
-    # Dev-only loader (calibration JSON export); production ML is services/ml_service.py
-    if not is_dev_mode_available():
-        _roof_classifier_error = "Dev-mode ML export loader disabled (DEV_MODE_AVAILABLE=False)"
-        return False
-    
-    if _roof_classifier is not None:
-        return True
-    
-    if _roof_classifier_error is not None:
-        return False  # Already tried and failed
-    
-    try:
-        from ml.roof_classifier import RoofClassifier
-
-        dino_path = Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v2.onnx"
-        if dino_path.exists():
-            from ml.roof_classifier_dino import RoofDinoClassifier
-            _roof_classifier = RoofDinoClassifier.load(dino_path)
-            ROOF_ML_AVAILABLE = True
-            app_logger.info(f"ML Prediction: Loaded roof classifier from {dino_path.name}")
-            return True
-
-        model_paths = [
-            Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v1.pth",
-            Path(__file__).parent.parent.parent / "ml" / "models" / "roof_classifier_v1.onnx",
-        ]
-        
-        model_path = None
-        for p in model_paths:
-            if p.exists():
-                model_path = p
-                break
-        
-        if model_path is None:
-            _roof_classifier_error = "No roof model file found"
-            app_logger.warning(f"ML Prediction: {_roof_classifier_error}")
-            return False
-        
-        _roof_classifier = RoofClassifier.load(str(model_path))
-        ROOF_ML_AVAILABLE = True
-        app_logger.info(f"ML Prediction: Loaded roof classifier from {model_path.name}")
-        return True
-        
-    except ImportError as e:
-        _roof_classifier_error = f"Import error: {e}"
-        app_logger.warning(f"ML Prediction (roof): {_roof_classifier_error}")
-        return False
-    except Exception as e:
-        _roof_classifier_error = f"Load error: {e}"
-        app_logger.error(f"ML Prediction (roof): {_roof_classifier_error}")
-        return False
-
-
-# ============================================================================
-# Sky Classifier
-# ============================================================================
-
 _sky_classifier = None
 _sky_classifier_error = None
 SKY_ML_AVAILABLE = False
 
-def _init_sky_classifier():
-    """Initialize the sky classifier singleton on first use."""
-    global SKY_ML_AVAILABLE, _sky_classifier, _sky_classifier_error
-    
-    # Dev-only loader (calibration JSON export); production ML is services/ml_service.py
+# Sky v2 reads the roof model's features. predict_roof_state leaves them here,
+# keyed by the array it ran on, and predict_sky_condition takes them once: an
+# id() is reused by the next frame's array, so a stale entry must never survive
+# a call (a failed roof call leaves none, and sky clears what it finds).
+_last_roof_features = (None, None)
+
+
+def _borrow() -> Optional[str]:
+    """Fill the module's copies from ml_service; the error text when dev mode is off."""
+    global ROOF_ML_AVAILABLE, SKY_ML_AVAILABLE, _roof_classifier, _sky_classifier
+    global _roof_classifier_error, _sky_classifier_error
     if not is_dev_mode_available():
-        _sky_classifier_error = "Dev-mode ML export loader disabled (DEV_MODE_AVAILABLE=False)"
-        return False
-    
-    if _sky_classifier is not None:
-        return True
-    
-    if _sky_classifier_error is not None:
-        return False  # Already tried and failed
-    
-    try:
-        from ml.sky_classifier import SkyClassifier
-        
-        model_path = Path(__file__).parent.parent.parent / "ml" / "models" / "sky_classifier_v1.pth"
-        
-        if not model_path.exists():
-            _sky_classifier_error = "No sky model file found"
-            app_logger.warning(f"ML Prediction: {_sky_classifier_error}")
-            return False
-        
-        _sky_classifier = SkyClassifier.load(str(model_path))
-        SKY_ML_AVAILABLE = True
-        app_logger.info(f"ML Prediction: Loaded sky classifier from {model_path.name}")
-        return True
-        
-    except ImportError as e:
-        _sky_classifier_error = f"Import error: {e}"
-        app_logger.warning(f"ML Prediction (sky): {_sky_classifier_error}")
-        return False
-    except Exception as e:
-        _sky_classifier_error = f"Load error: {e}"
-        app_logger.error(f"ML Prediction (sky): {_sky_classifier_error}")
-        return False
+        off = "Dev-mode ML export loader disabled (DEV_MODE_AVAILABLE=False)"
+        _roof_classifier_error = _sky_classifier_error = off
+        return off
+    roof_pending = _roof_classifier is None and _roof_classifier_error is None
+    sky_pending = _sky_classifier is None and _sky_classifier_error is None
+    if roof_pending or sky_pending:
+        roof, sky, roof_err, sky_err = get_ml_service().classifiers()
+        _roof_classifier, _sky_classifier = roof, sky
+        _roof_classifier_error = None if roof else (roof_err or "No roof model loaded")
+        _sky_classifier_error = None if sky else (sky_err or "No sky model loaded")
+        ROOF_ML_AVAILABLE, SKY_ML_AVAILABLE = roof is not None, sky is not None
+    return None
+
+
+def _init_roof_classifier():
+    return _borrow() is None and _roof_classifier is not None
+
+
+def _init_sky_classifier():
+    return _borrow() is None and _sky_classifier is not None
+
+
+def _model_version(classifier, v1: str) -> str:
+    return getattr(classifier, 'version', v1)
 
 
 # ============================================================================
@@ -167,6 +105,8 @@ def predict_roof_state(
             'model_version': str,
         }
     """
+    global _last_roof_features
+    _last_roof_features = (None, None)
     if not _init_roof_classifier():
         return None
     
@@ -181,12 +121,13 @@ def predict_roof_state(
         
         # Run prediction
         result = _roof_classifier.predict(image_array, metadata)
-        
+        _last_roof_features = (id(image_array), getattr(result, 'features', None))
+
         return {
             'roof_open': bool(result.roof_open),  # Ensure native bool for JSON
             'confidence': round(float(result.confidence), 4),
             'raw_logit': round(float(result.raw_logit), 4),
-            'model_version': 'roof_classifier_v1',
+            'model_version': _model_version(_roof_classifier, 'roof_classifier_v1'),
         }
         
     except Exception as e:
@@ -242,8 +183,16 @@ def predict_sky_condition(
             'moon_is_up': moon_context.get('moon_is_up', False),
         }
         
-        # Run prediction
-        result = _sky_classifier.predict(image_array, metadata)
+        if getattr(_sky_classifier, 'needs_features', False):
+            global _last_roof_features
+            (key, features), _last_roof_features = _last_roof_features, (None, None)
+            if key != id(image_array) or features is None:
+                if not _init_roof_classifier():
+                    return None
+                features = _roof_classifier.predict(image_array).features
+            result = _sky_classifier.predict(features)
+        else:
+            result = _sky_classifier.predict(image_array, metadata)
         
         return {
             'sky_condition': result.sky_condition,
@@ -254,7 +203,7 @@ def predict_sky_condition(
             'star_density': round(float(result.star_density), 4),
             'moon_visible': bool(result.moon_visible),
             'moon_confidence': round(float(result.moon_confidence), 4),
-            'model_version': 'sky_classifier_v1',
+            'model_version': _model_version(_sky_classifier, 'sky_classifier_v1'),
         }
         
     except Exception as e:

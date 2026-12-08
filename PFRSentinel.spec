@@ -250,6 +250,8 @@ added_files = [
     ('ml/models/roof_classifier_v2.onnx', 'ml/models'),
     ('ml/models/LICENSE-dinov2.txt', 'ml/models'),
     ('ml/models/roof_classifier_v1.onnx', 'ml/models'),
+    # sky v2 = a small head on the roof v2 model's DINOv2 features; v1 is the fallback
+    ('ml/models/sky_classifier_v2.onnx', 'ml/models'),
     ('ml/models/sky_classifier_v1.onnx', 'ml/models'),
     # All-sky overlay catalog data
     ('star_data/bsc5-short.json', 'star_data'),
@@ -409,7 +411,7 @@ hiddenimports = [
     'ui.controllers', 'ui.system_tray_qt',
     
     # --- ML modules ---
-    'ml', 'ml.roof_classifier', 'ml.roof_classifier_dino', 'ml.sky_classifier',
+    'ml', 'ml.roof_classifier', 'ml.roof_classifier_dino', 'ml.sky_classifier', 'ml.sky_classifier_dino',
     'onnxruntime',
 ] + fluent_hiddenimports + requests_hiddenimports + jaraco_hiddenimports + platformdirs_hiddenimports + onnx_hiddenimports + posthog_hiddenimports + backoff_hiddenimports + otel_hiddenimports + scipy_hiddenimports + google_hiddenimports
 

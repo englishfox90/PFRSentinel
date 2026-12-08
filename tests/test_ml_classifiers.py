@@ -141,17 +141,14 @@ class TestSkyClassifierONNX:
 
 
 class TestProductionPredictionAPI:
-    """The dev-only export loader in `ui/controllers/ml_prediction.py` gates on dev mode.
+    """The dev-only export loader in `ui/controllers/ml_prediction.py` gates on dev mode
+    and borrows the models `services/ml_service.py` loads (ONNX, no PyTorch).
 
     Production per-frame inference is `services/ml_service.py` and is not gated.
     """
 
     @pytest.fixture(autouse=True)
     def _enable_dev_mode(self, monkeypatch):
-        # This dev-mode path loads the .pth checkpoint ahead of the ONNX export,
-        # so it needs PyTorch, which is a dev-only dependency (see .claude/rules/ml.md).
-        # The ONNX classes above cover the shipped inference path without it.
-        pytest.importorskip("torch", reason="ml_prediction dev path needs PyTorch")
         # The ml_prediction module checks dev mode at runtime — flip it on for tests.
         import services.dev_mode_config as dev_cfg
         monkeypatch.setattr(dev_cfg, "DEV_MODE_AVAILABLE", True)
@@ -163,6 +160,12 @@ class TestProductionPredictionAPI:
         monkeypatch.setattr(mlp, "_roof_classifier_error", None)
         monkeypatch.setattr(mlp, "_sky_classifier", None)
         monkeypatch.setattr(mlp, "_sky_classifier_error", None)
+        # A private service, so the app's singleton is untouched.
+        from services.ml_service import MLService
+        service = object.__new__(MLService)
+        service._initialized = False
+        MLService.__init__(service)
+        monkeypatch.setattr(mlp, "get_ml_service", lambda: service)
 
     def test_predict_roof_state_returns_expected_keys(self):
         _require(ROOF_ONNX)
@@ -178,11 +181,11 @@ class TestProductionPredictionAPI:
         assert set(result.keys()) == {"roof_open", "confidence", "raw_logit", "model_version"}
         assert isinstance(result["roof_open"], bool)
         assert 0.0 <= result["confidence"] <= 1.0
-        assert result["model_version"] == "roof_classifier_v1"
+        expected = "roof_classifier_v2" if (ML_MODELS_DIR / "roof_classifier_v2.onnx").exists() else "roof_classifier_v1"
+        assert result["model_version"] == expected
 
     def test_predict_sky_condition_returns_expected_keys(self):
         _require(SKY_ONNX)
-        _require(ML_MODELS_DIR / "sky_classifier_v1.pth")  # prod path prefers .pth first
         from ui.controllers.ml_prediction import predict_sky_condition
 
         result = predict_sky_condition(
@@ -199,7 +202,7 @@ class TestProductionPredictionAPI:
             "moon_visible", "moon_confidence", "model_version",
         }
         assert set(result.keys()) == expected_keys
-        assert result["model_version"] == "sky_classifier_v1"
+        assert result["model_version"] in {"sky_classifier_v1", "sky_classifier_v2"}
 
 
 class TestSharedGrayPlane:

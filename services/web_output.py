@@ -337,6 +337,11 @@ class ImageHTTPHandler(BaseHTTPRequestHandler):
             status["conditions"] = get_conditions_store().compact()
         except Exception as e:
             app_logger.debug(f"Imaging conditions left out of /status: {e}")
+        try:
+            from .ml_service import get_ml_service
+            status["ml_models"] = get_ml_service().active_models()
+        except Exception as e:
+            app_logger.debug(f"ML models left out of /status: {e}")
 
         return status
 

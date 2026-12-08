@@ -99,6 +99,7 @@ The age headers let a viewer notice that capture has stalled without comparing i
 | `capture` | object | Capture mode, state, interval, schedule, last and next capture times, recovery state and last error. |
 | `health` | object | Overall health (`ok`, `idle`, `degraded`, `recovering` or `error`) and the reasons behind it. |
 | `conditions` | object | The [imaging conditions](Imaging-Conditions) verdict in short: `imaging_ok`, `reasons`, `changed_at` and `stale`. Needs no token; the full verdict is at `/conditions`. New in the next release. |
+| `ml_models` | object | Which [ML model](ML-Models) is reading each job: `roof` is `roof_classifier_v2` or `roof_classifier_v1`, `sky` is `sky_classifier_v2` or `sky_classifier_v1`, and `null` when none is loaded. `roof_classifier_v1` means the newer roof model is missing or would not load and the older one has taken over. New in the next release. |
 
 The `capture` and `health` blocks are described field by field on the [Capture Control API](Capture-Control-API) page and on the server's own `/docs` page. For a simple "is it working?" check, look at `health.status`. It changes from `ok` when capture is off, outside its schedule, stalled, recovering or failed.
 

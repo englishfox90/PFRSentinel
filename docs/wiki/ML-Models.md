@@ -37,6 +37,12 @@ The sky classifier still uses these values; see below.
 
 Assesses the sky. It only runs when the roof classifier reports Open, because with the roof closed the camera can't see the sky.
 
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> The sky classifier now reads the same DINOv2 image features the roof classifier computes, so both come from one pass over the frame and sky adds about a millisecond. On nights neither model had trained on it is right 89% of the time against 87% for the previous model, and Partly Cloudy goes from 52 to 68 of 93 test frames. With a whole camera left out of training it held 91% where the previous model fell to 72%. It looks at the image only; the context values below are no longer used. The model file is 0.8 MB.
+
+The table and context values below describe the sky classifier in version 3.8.0 and earlier.
+
 | Property | Value |
 |----------|-------|
 | Input | Frame reduced to 384x384 greyscale, plus 6 context values |
@@ -76,7 +82,7 @@ Non-square frames are centre-cropped to a square before they are reduced, so the
   > The December 5, 2026 models add the ASI662MC and ASI678MC rigs. The September model had never seen an ASI678MC and read most of its closed-roof frames as open; the new roof model gets 91 of 92 of that camera's test frames right, against 69 for the September model.
 - **Overexposure hurts roof detection.** In testing, the roof classifier's remaining errors were overexposed frames, typically bright daytime frames with the roof open. Bright moonlight on its own was not a significant cause of errors.
 - **Moonlit clear nights can read as Partly Cloudy.** Moon glow and twilight wash out the sky in a way that looks like thin cloud. Much of the training data carries the same ambiguity, so treat Partly Cloudy on a bright-moon night with caution.
-- **Partly Cloudy is the weakest class.** The December 5, 2026 model was right on 55 of 79 test frames (70%). Thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
+- **Partly Cloudy is the weakest class.** The December 8, 2026 model is right on 68 of 93 test frames from unseen nights (73%); the December 5 model got 55 of 79 (70%) on a test set that shared nights with its training. Thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
 - **Time features use the PC clock.** Make sure the observatory PC's time and time zone are correct.
 - **The models see the raw frame.** Predictions are made before stretching, brightness and overlays, so image processing settings don't affect them. Very underexposed or overexposed raw frames do.
 
@@ -218,6 +224,10 @@ The models ship with the application and run with ONNX Runtime. They load when y
 | Disabled | ML analysis is off |
 
 In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and, from the next release, the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
+
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> If a newer model file is missing or won't load, PFR Sentinel falls back to the older model and writes a warning to the log. The sky model is also tied to the roof model it was trained with: if the two don't match, the older sky model is used. To see which models are running, look for `ML Service: Loaded roof classifier from roof_classifier_v2.onnx` (and the sky line) near the top of the log, or read `ml_models` in the [web server's](Web-Server) `/status`. `roof_classifier_v1` there means the older roof model is deciding Open or Closed, and it is less reliable on an observatory it was not trained on. If a model starts failing on frames, one warning is logged, and a line follows when it works again.
 
 Development builds can additionally save per-frame calibration data (FITS and JSON files with the model predictions) for retraining. That is a developer tool and is not part of the released application.
 

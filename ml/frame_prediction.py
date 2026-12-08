@@ -30,8 +30,16 @@ def load_classifiers():
         app_logger.warning(f"Failed to load roof model: {e}")
     try:
         from .sky_classifier import SkyClassifier
+        from .sky_classifier_dino import load_paired, roof_exports_features
+        path = MODELS_DIR / 'sky_classifier_v2.onnx'
+        if path.exists() and roof_exports_features(roof):
+            sky, why_not = load_paired(path, roof)
+            if sky is not None:
+                app_logger.info(f"Loaded sky classifier from {path}")
+            else:
+                app_logger.warning(f"Sky v2 not used: {why_not}")
         path = MODELS_DIR / 'sky_classifier_v1.pth'
-        if path.exists():
+        if sky is None and path.exists():
             sky = SkyClassifier.load(str(path), image_size=256)
             app_logger.info(f"Loaded sky classifier from {path}")
     except Exception as e:
@@ -72,7 +80,11 @@ def predict_frame(roof_clf, sky_clf, sample: dict, cal: dict) -> dict:
             out['roof_error'] = str(e)
     if sky_clf and suggest_labels(cal or {}, out['roof'])['roof_open']:
         try:
-            out['sky'] = sky_clf.predict_from_fits(sample['lum'], sky_metadata(cal))
+            if getattr(sky_clf, 'needs_features', False):
+                roof = out['roof'] or roof_clf.predict_from_fits(sample['lum'])
+                out['sky'] = sky_clf.predict(roof.features)
+            else:
+                out['sky'] = sky_clf.predict_from_fits(sample['lum'], sky_metadata(cal))
         except Exception as e:
             out['sky_error'] = str(e)
     return out
