@@ -119,8 +119,9 @@ class ImageProcessorWorker(QThread):
                     continue
                 self._process_task(task)
                 self._queue.task_done()
-                # The task owns the frame and its arrays (~150 MB at 3552 px):
-                # drop it now, not at the next get(), then return the freed heap.
+                # The task owns the frame (36 MB at 3552 px, more with a raw
+                # 16-bit array): drop it now, not at the next get(), then
+                # return the freed heap to the OS.
                 task = None
                 release_free_heap()
 
