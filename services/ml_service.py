@@ -132,6 +132,14 @@ class MLService:
             return False
         
         try:
+            head_path = Path(__file__).parent.parent / "ml" / "models" / "sky_classifier_v2.onnx"
+            if head_path.exists() and self._roof_exports_features():
+                from ml.sky_classifier_dino import SkyDinoClassifier
+                self._sky_classifier = SkyDinoClassifier.load(str(head_path))
+                app_logger.info(f"ML Service: Loaded sky classifier from {head_path.name} "
+                                "(reads the roof model's DINOv2 features)")
+                return True
+
             from ml.sky_classifier import SkyClassifier
             
             # Look for model file - prefer ONNX for production (lighter runtime)
@@ -164,6 +172,23 @@ class MLService:
             app_logger.error(f"ML Service (sky): {self._sky_error}")
             return False
     
+    @staticmethod
+    def _apply_sky_result(sky_result, results: dict) -> None:
+        results['sky_condition'] = sky_result.sky_condition
+        results['sky_confidence'] = round(float(sky_result.sky_confidence), 3)
+        results['stars_visible'] = sky_result.stars_visible
+        results['star_density'] = round(float(sky_result.star_density), 3)
+        results['moon_visible'] = sky_result.moon_visible
+
+    def _roof_exports_features(self) -> bool:
+        """The sky v2 head reads the roof model's features, so it is only usable
+        when the loaded roof model is the DINOv2 one and its file exports them."""
+        session = getattr(self._roof_classifier, 'session', None)
+        try:
+            return session is not None and any(o.name == 'features' for o in session.get_outputs())
+        except Exception:
+            return False
+
     def is_available(self) -> bool:
         """Check if ML service has any models available."""
         return self._roof_classifier is not None or self._sky_classifier is not None
@@ -254,6 +279,7 @@ class MLService:
 
         # Roof prediction
         roof_enabled = config.get('roof_classifier', True)
+        roof_features = None
         if roof_enabled and self._roof_classifier is not None:
             try:
                 roof_meta = {
@@ -264,6 +290,7 @@ class MLService:
                 }
                 
                 roof_result = self._roof_classifier.predict(gray, roof_meta)
+                roof_features = getattr(roof_result, 'features', None)
                 results['roof_status'] = 'Open' if roof_result.roof_open else 'Closed'
                 results['roof_confidence'] = round(float(roof_result.confidence), 3)
                 
@@ -274,7 +301,13 @@ class MLService:
         sky_enabled = config.get('sky_classifier', True)
         roof_is_open = results['roof_status'] == 'Open'
         
-        if sky_enabled and roof_is_open and self._sky_classifier is not None:
+        if sky_enabled and roof_is_open and getattr(self._sky_classifier, 'needs_features', False):
+            try:
+                if roof_features is not None:
+                    self._apply_sky_result(self._sky_classifier.predict(roof_features), results)
+            except Exception as e:
+                app_logger.debug(f"ML Service: Sky prediction failed: {e}")
+        elif sky_enabled and roof_is_open and self._sky_classifier is not None:
             try:
                 moon = self._moon_context()
                 sky_meta = {
@@ -289,13 +322,8 @@ class MLService:
                     f"ML Service: sky moon_illum={sky_meta['moon_illumination']:.0f}% "
                     f"moon_up={sky_meta['moon_is_up']}")
 
-                sky_result = self._sky_classifier.predict(gray, sky_meta)
-                results['sky_condition'] = sky_result.sky_condition
-                results['sky_confidence'] = round(float(sky_result.sky_confidence), 3)
-                results['stars_visible'] = sky_result.stars_visible
-                results['star_density'] = round(float(sky_result.star_density), 3)
-                results['moon_visible'] = sky_result.moon_visible
-                
+                self._apply_sky_result(self._sky_classifier.predict(gray, sky_meta), results)
+
             except Exception as e:
                 app_logger.debug(f"ML Service: Sky prediction failed: {e}")
         

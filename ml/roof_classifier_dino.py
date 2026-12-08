@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Roof open / closed from the DINOv2 roof model (roof_classifier_v2.onnx).
 
-Same call as `RoofClassifier`: `predict(image, metadata)` -> `RoofPrediction`.
+Same call as `RoofClassifier`: `predict(image, metadata)` -> `RoofPrediction`,
+whose `features` carry the 768-d DINOv2 features the sky head reads
+(ml/sky_classifier_dino.py) when the model file exports them.
 The model reads pixels only; the metadata argument is accepted and ignored
 (on held-out rigs the context values added nothing, docs/ML_DATA_REFRESH_PLAN.md).
 
 The graph expects `resize_for_model(gray, 256)` stretched 1-99 percentile to
 [0, 1], shape (1, 1, 256, 256); the resize to 224, the RGB repeat and the
 ImageNet normalisation happen inside it (ml/train_roof_dino.py).
+Outputs: `logit` (N,), and `features` (N, 768) in files exported since 2026-12-08.
 """
 from pathlib import Path
 from typing import Optional, Union
@@ -55,9 +58,21 @@ class RoofDinoClassifier:
 
     def predict(self, image: np.ndarray, metadata: Optional[dict] = None,
                 **_ignored) -> RoofPrediction:
-        logit = float(self.session.run(None, {self.input_name: self.preprocess_image(image)})[0][0])
+        outputs = self.session.run(None, {self.input_name: self.preprocess_image(image)})
+        logit = float(outputs[0][0])
+        features = outputs[1][0] if len(outputs) > 1 else None
         prob_open = 1.0 / (1.0 + np.exp(-np.clip(logit, -60.0, 60.0)))
         roof_open = prob_open > 0.5
         return RoofPrediction(roof_open=bool(roof_open),
                               confidence=float(prob_open if roof_open else 1.0 - prob_open),
-                              raw_logit=logit)
+                              raw_logit=logit, features=features)
+
+    def predict_from_fits(self, fits_path: Union[str, Path],
+                          metadata: Optional[dict] = None) -> RoofPrediction:
+        """Same as `RoofClassifier.predict_from_fits` (the labelling tool calls it)."""
+        from astropy.io import fits
+        with fits.open(fits_path) as hdul:
+            image = hdul[0].data
+        if image is None:
+            raise ValueError(f"No image data in FITS file: {fits_path}")
+        return self.predict(np.asarray(image, dtype=np.float32), metadata)

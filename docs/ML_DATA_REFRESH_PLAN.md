@@ -164,8 +164,29 @@ split.
 - `ml_service` loads v2 when present, v1 otherwise; `RoofDinoClassifier.predict` keeps
   `RoofClassifier`'s call and `RoofPrediction`, so the gate, the safety monitor and the
   notifications see the same output.
-- Next: run the sky model through the same leave-one-camera-out test; it is the same
-  kind of small network and has the same weakness.
+
+## Sky model v2: a head on the roof model's DINOv2 features (2026-12-08)
+- Leave one camera out, 3,522 open-roof frames: ResNet18 (the shipped sky trunk) vs
+  DINOv2 last-2-blocks fine-tuned for sky. A tie on unseen nights (87.2 vs 86.2 %) and
+  on 662MC / 678MC left out; with the 676MC left out ResNet18 fell to 71.5 %, DINOv2
+  held 87.7 %. Partly Cloudy stuck at 52/93 for both.
+- Then a 256-unit MLP on the *roof* v2 model's final features (no extra backbone pass):
+  89.6 % on unseen nights, Partly Cloudy 73/93; 91 % with the 676MC left out; 83 % with
+  the 662MC out (ResNet18 83.8); 88.6 % / 87.7 % on the 678MC / Mac folds (ResNet18
+  94.6 / 94.7 - 331 and 19 frames). Linear heads lost 1-9 points; the 6 context values
+  added nothing. Caveat: the roof blocks under the head saw every camera (roof labels
+  only), so the left-out-camera sky folds are slightly optimistic.
+- Shipped: `ml/train_sky_dino_heads.py` trains the head on features from the shipped
+  int8 roof ONNX (re-exported with a `features` output; roof logits unchanged, max diff
+  0) and exports `sky_classifier_v2.onnx` (0.8 MB, the v1 output names). Best of three
+  seeds on val loss: sky 89.2 %, stars 94.0 %, moon 93.1 % on 436 frames from held-out
+  nights; Clear 310/327, Partly Cloudy 68/93, Overcast 11/16. `analyze_image` with both
+  v2 models: ~20 ms a frame.
+- A sky head is tied to the roof model it was trained on: retrain it after every roof
+  retrain.
+- Overcast with the roof open is rare (16 test frames) and every model misses most of
+  it on a camera it never saw. Partly Cloudy is still the weak class: label it, don't
+  tune the model.
 
 ## Side bugs found
 - `ui/controllers/context_fetchers.py:112` writes `temperature_c` from `temp_raw`,
