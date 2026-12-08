@@ -16,7 +16,10 @@ The exported graph takes the same input the app already makes for a model:
 `resize_for_model(gray, 256)` then a 1-99 percentile stretch to [0, 1], shape
 (1, 1, 256, 256). The resize to 224, the grey-to-RGB repeat and the ImageNet
 normalisation are inside the graph, so inference needs numpy and onnxruntime
-only. Output: the open-roof logit, shape (1,).
+only. Outputs: the open-roof `logit`, shape (N,), and the 768-d [CLS, mean patch]
+`features`, shape (N, 768), which the sky head reads (ml/train_sky_dino_heads.py -
+retrain it after every roof retrain; the app refuses a head stamped for another
+roof file).
 
     python ml/train_roof_dino.py --epochs 8
 

@@ -30,13 +30,14 @@ def load_classifiers():
         app_logger.warning(f"Failed to load roof model: {e}")
     try:
         from .sky_classifier import SkyClassifier
-        from .sky_classifier_dino import SkyDinoClassifier
+        from .sky_classifier_dino import load_paired, roof_exports_features
         path = MODELS_DIR / 'sky_classifier_v2.onnx'
-        exports = roof is not None and hasattr(roof, 'session') and any(
-            o.name == 'features' for o in roof.session.get_outputs())
-        if exports and path.exists():
-            sky = SkyDinoClassifier.load(path)
-            app_logger.info(f"Loaded sky classifier from {path}")
+        if path.exists() and roof_exports_features(roof):
+            sky, why_not = load_paired(path, roof)
+            if sky is not None:
+                app_logger.info(f"Loaded sky classifier from {path}")
+            else:
+                app_logger.warning(f"Sky v2 not used: {why_not}")
         path = MODELS_DIR / 'sky_classifier_v1.pth'
         if sky is None and path.exists():
             sky = SkyClassifier.load(str(path), image_size=256)

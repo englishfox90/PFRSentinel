@@ -183,7 +183,18 @@ split.
   nights; Clear 310/327, Partly Cloudy 68/93, Overcast 11/16. `analyze_image` with both
   v2 models: ~20 ms a frame.
 - A sky head is tied to the roof model it was trained on: retrain it after every roof
-  retrain.
+  retrain. Enforced since the 2026-12-08 review: the exporter stamps the roof file's
+  SHA-256 into the head (`roof_model_sha256`) and the app uses sky v1 when it does
+  not match.
+- Read 89.2 % as a little optimistic. The sky split is not the roof split: of the 436
+  sky test frames, 341 come from roof training nights and 56 from roof validation
+  nights, so the fine-tuned blocks under the head have seen them (with roof labels).
+  Fix next retrain: one night assignment shared by both tasks.
+- The 662MC / 678MC figures are on frames rebuilt by `ml/unsquash_wide_frames.py`
+  (about 5 % tighter than the live crop), not live geometry. Simulated on 157 676MC
+  frames cut to 16:9, the rebuild moved no roof decision but 13 of 81 sky classes.
+  Expect sky on a wide sensor (the Mac rig at 1920x1080) to do worse than 89 % until
+  natively collected wide frames are in the training and test sets.
 - Overcast with the roof open is rare (16 test frames) and every model misses most of
   it on a camera it never saw. Partly Cloudy is still the weak class: label it, don't
   tune the model.

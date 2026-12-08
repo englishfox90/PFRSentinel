@@ -6,11 +6,14 @@ features beside the roof logit. The app runs it on every frame, so a sky model
 reading those features costs one small MLP instead of a second network: about
 1 ms and 1 MB, where the ResNet18 sky model it replaces is 45 MB and its own pass.
 
-Measured 2026-12-08 (docs/ML_DATA_REFRESH_PLAN.md): 89.6% on unseen nights against
-87.2% for the ResNet18 sky model, Partly Cloudy 73/93 against 52/93, and 91% with the
-676MC left out of training where ResNet18 fell to 72%. The six context values the
-v1 sky model takes (moon, night, hour, brightness) added nothing, so the head reads
-features only.
+Shipped 2026-12-08 (docs/ML_DATA_REFRESH_PLAN.md): sky 89.2% on 436 frames from
+unseen nights against 87.2% for the ResNet18 sky model, Partly Cloudy 68/93 against
+52/93, and 91% with the 676MC left out of training where ResNet18 fell to 72%. The
+six context values the v1 sky model takes (moon, night, hour, brightness) added
+nothing, so the head reads features only. Caveat: the sky split is not the roof
+split, and most sky test nights were roof training nights, so the fine-tuned blocks
+under the head have seen those frames (with roof labels) - read 89.2% as a little
+optimistic.
 
 Features come from the int8 roof ONNX the app ships, run on each frame exactly as
 the app runs it, so training and inference see the same numbers.
@@ -18,7 +21,9 @@ the app runs it, so training and inference see the same numbers.
 The exported head takes `features` (N, 768) and returns the v1 sky model's outputs
 under the same names: sky_condition logits (N, 3), stars_visible logit (N, 1),
 star_density in [0, 1] (N, 1), moon_visible logit (N, 1). The feature
-standardisation is inside the graph.
+standardisation is inside the graph. The roof file's SHA-256 is stamped into the
+head's metadata (`roof_model_sha256`); the app refuses a head whose stamp does not
+match the roof model it loaded, so retrain this after every roof retrain.
 
     python ml/train_sky_dino_heads.py
 """
@@ -166,6 +171,21 @@ def export_head(head, path: Path):
                       opset_version=17, dynamo=False)
 
 
+def stamp_pairing(head_path: Path, roof_model: Path) -> str:
+    """Write the roof file's SHA-256 into the head's ONNX metadata."""
+    import onnx
+    from ml.sky_classifier_dino import PAIRING_KEY, file_sha256
+    digest = file_sha256(roof_model)
+    model = onnx.load(str(head_path))
+    kept = [p for p in model.metadata_props if p.key != PAIRING_KEY]
+    del model.metadata_props[:]
+    model.metadata_props.extend(kept)
+    entry = model.metadata_props.add()
+    entry.key, entry.value = PAIRING_KEY, digest
+    onnx.save(model, str(head_path))
+    return digest
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--data', type=Path, default=Path(r"D:\Pier Camera ML Data"))
@@ -201,6 +221,7 @@ def main():
 
     path = args.out / 'sky_classifier_v2.onnx'
     export_head(head, path)
+    rep['roof_model_sha256'] = stamp_pairing(path, args.roof_model)
     import onnxruntime as ort
     sess = ort.InferenceSession(str(path), providers=['CPUExecutionProvider'])
     got = sess.run(None, {'features': X[te[:16]]})[0]

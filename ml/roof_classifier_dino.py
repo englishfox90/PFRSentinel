@@ -33,9 +33,13 @@ INFERENCE_THREADS = 2
 class RoofDinoClassifier:
     """ONNX inference for the DINOv2 roof model."""
 
-    def __init__(self, session):
+    uses_context = False
+
+    def __init__(self, session, model_path: Optional[Union[str, Path]] = None):
         self.session = session
         self.input_name = session.get_inputs()[0].name
+        # The sky head checks its pairing against this file (sky_classifier_dino.load_paired).
+        self.model_path = Path(model_path) if model_path else None
 
     @classmethod
     def load(cls, model_path: Union[str, Path]) -> 'RoofDinoClassifier':
@@ -45,7 +49,7 @@ class RoofDinoClassifier:
         opts.inter_op_num_threads = 1
         session = ort.InferenceSession(str(model_path), sess_options=opts,
                                        providers=['CPUExecutionProvider'])
-        return cls(session)
+        return cls(session, model_path)
 
     @staticmethod
     def preprocess_image(image: np.ndarray) -> np.ndarray:
@@ -60,6 +64,10 @@ class RoofDinoClassifier:
                 **_ignored) -> RoofPrediction:
         outputs = self.session.run(None, {self.input_name: self.preprocess_image(image)})
         logit = float(outputs[0][0])
+        if not np.isfinite(logit):
+            # A NaN would read as Closed with confidence NaN and reach /status;
+            # make it a failed prediction instead, which the callers already handle.
+            raise ValueError("roof model returned a non-finite logit")
         features = outputs[1][0] if len(outputs) > 1 else None
         prob_open = 1.0 / (1.0 + np.exp(-np.clip(logit, -60.0, 60.0)))
         roof_open = prob_open > 0.5
