@@ -4,6 +4,7 @@ The first macOS ``resources_sampled`` event (2026-12-06) carried CPU and
 frame times but no memory figure: there was no counter source on a Mac.
 """
 import ctypes
+import os
 import sys
 
 import pytest
@@ -58,15 +59,24 @@ def test_real_counters_on_macos():
 
 @darwin_only
 def test_footprint_follows_a_held_allocation():
-    import mmap
-    before = mpm.read_task_vm_info()['private_mb']
-    # A fresh anonymous mapping: malloc/numpy can be served from pages the
-    # process already owns (a worker that ran the ML tests holds GBs of freed
-    # heap), which leaves the footprint unchanged.
-    size = 200 * 1024 * 1024
-    held = mmap.mmap(-1, size)
-    for off in range(0, size, mmap.PAGESIZE):
-        held[off] = 1
-    during = mpm.read_task_vm_info()['private_mb']
-    held.close()
-    assert during - before > 150
+    # Measured in a fresh process: in a long-lived xdist worker, heap freed by
+    # earlier tests is returned to the OS mid-measurement and the footprint can
+    # fall by more than the allocation adds.
+    import subprocess
+    import sys
+    code = (
+        "import mmap\n"
+        "from services import macos_process_memory as mpm\n"
+        "before = mpm.read_task_vm_info()['private_mb']\n"
+        "size = 200 * 1024 * 1024\n"
+        "held = mmap.mmap(-1, size)\n"
+        "for off in range(0, size, mmap.PAGESIZE):\n"
+        "    held[off] = 1\n"
+        "during = mpm.read_task_vm_info()['private_mb']\n"
+        "print(during - before)\n"
+    )
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    out = subprocess.run([sys.executable, '-c', code], cwd=root,
+                         env={**os.environ, 'PYTHONPATH': root},
+                         capture_output=True, text=True, timeout=120, check=True)
+    assert float(out.stdout.strip().splitlines()[-1]) > 150
