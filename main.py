@@ -21,6 +21,20 @@ import traceback
 project_root = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, project_root)
 
+
+def _apply_macos_malloc_env():
+    """Re-exec with libmalloc's large-block cache off (macOS, issue #191).
+
+    Before Qt and numpy load. Importing the services package starts the
+    logger (it opens the log and may prune old files); its handles close on
+    exec and the replacement process opens them again."""
+    from services.macos_malloc_env import apply_at_startup
+    apply_at_startup()
+
+
+if __name__ == '__main__' and sys.platform == 'darwin':
+    _apply_macos_malloc_env()
+
 # Register the SDK folder for native DLL resolution. zwoasi loads ASICamera2.dll
 # by bare name on import; older CPython builds resolved that from the working
 # directory, but standalone/uv interpreters use a stricter search that does not.
@@ -213,6 +227,9 @@ def main():
 
     # Headless mode - no GUI at all
     if args.headless:
+        from services.macos_malloc_env import status_line
+        if status_line():
+            app_logger.info(status_line())
         from services.headless_runner import run_headless
         success = run_headless(auto_stop=args.auto_stop)
         sys.exit(0 if success else 1)
@@ -266,6 +283,9 @@ def main():
     QApplication.processEvents()  # Force splash to render immediately
     
     app_logger.info(f"Starting {APP_DISPLAY_NAME} v{__version__} (PySide6 UI)")
+    from services.macos_malloc_env import status_line
+    if status_line():
+        app_logger.info(status_line())
     is_admin = _check_admin_privileges()
     if posthog_enabled():
         _did = get_distinct_id()

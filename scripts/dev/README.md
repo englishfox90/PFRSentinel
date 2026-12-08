@@ -31,3 +31,11 @@ Then in the app: **Capture** tab → **Alpaca Camera** → **Discover** (or Host
 - The simulator also backs `tests/test_alpaca_sim.py` (our client, ASCOM's `alpyca` when installed, discovery, CLI) and `tests/test_alpaca_session_live.py` (a full `AlpacaCamera` session with auto-exposure), both `requires_network`. In-process tests use the same device model through `tests/alpaca_fake.py`, with no sockets.
 
 For the production entry points for any of the above, see `services/` or `ui/controllers/`.
+
+## macos_heap_probe.py
+
+Replays the frame pipeline's allocation pattern (whole-frame arrays, 4 MB row
+bands, PIL images) with nothing kept alive and reports the footprint left
+behind, before and after `malloc_zone_pressure_relief`, under four libmalloc
+settings. Answers whether memory the Mac keeps after a frame is the app's or
+the allocator's (issue #191). macOS only; no files, camera or network.

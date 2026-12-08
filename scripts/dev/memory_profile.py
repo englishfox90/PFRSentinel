@@ -15,9 +15,14 @@ capturing from the same camera — two clients on one camera skip frames.
         --height 3552 --sensor-type 2 --max-adu 4095 --scene sky --no-discovery
     python scripts/dev/memory_profile.py --host 127.0.0.1 --port 11112
 
-    # your camera, starting from a copy of your own config, dropping one
-    # enabled feature at a time:
-    python scripts/dev/memory_profile.py --host 192.168.1.20 --port 7624 --mine
+    # your own setup: a copy of your config (camera, its profile, interval,
+    # every processing setting, calibration), dropping one enabled feature
+    # per run. --host / --port / --interval override the saved ones.
+    python scripts/dev/memory_profile.py --mine
+
+With --mine the copy still differs from the real app in what SILENCE turns
+off (weather fetches, Discord / Hermes / YouTube posts, ML contribution,
+cleanup, analytics, the ASCOM safety outputs) and in where it writes.
 
 Not shipped and not imported by the app. Windows is not supported (it has no
 per-run data root override that leaves the real one alone).
@@ -73,6 +78,31 @@ SILENCE = {
     'ml_models': {'alpaca_safety_monitor': {'enabled': False},
                   'ascom_safety_file': {'enabled': False}},
 }
+
+
+# Files the copied config refers to are copied up to this size each.
+COPY_FILE_LIMIT = 64 * 1024 * 1024
+
+
+def running_app():
+    """Command line of a running PFR Sentinel (the app, or main.py from a
+    source checkout), or None. A USB camera opens in one process only, so a
+    profile run beside the app steals it, and the app loses its camera."""
+    try:
+        out = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True,
+                             text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return None
+    mine = {os.getpid(), os.getppid()}
+    for line in out.splitlines():
+        pid, _, command = line.strip().partition(' ')
+        if not pid.isdigit() or int(pid) in mine or 'memory_profile.py' in command:
+            continue
+        frozen = 'PFR Sentinel.app/Contents/MacOS' in command or command.split(' ')[0].endswith('/PFRSentinel')
+        source = 'main.py' in command and 'PFRSentinel' in command
+        if frozen or source:
+            return command.strip()
+    return None
 
 
 def deep_merge(a, b):
@@ -224,21 +254,31 @@ def real_data_dir():
 
 def build_config(args, overrides, outdir, app_dir, real):
     capture = {
-        'capture_mode': 'camera', 'camera_source': 'alpaca',
-        'alpaca_camera': {'host': args.host, 'port': args.port,
-                          'device_number': args.device},
+        'capture_mode': 'camera',
         'output_directory': outdir,
-        'zwo_interval': float(args.interval),
         'scheduled_capture_mode': 'always', 'scheduled_capture_enabled': False,
         'output': {'webserver_port': 18080},
     }
+    # --mine keeps the saved camera (source, address, learned UniqueID, so the
+    # run uses the same camera profile) and capture interval unless told
+    # otherwise; the synthetic run always talks to the simulator.
+    camera = {k: v for k, v in (('host', args.host), ('port', args.port),
+                                ('device_number', args.device)) if v is not None}
+    if camera:
+        capture['alpaca_camera'] = camera
+    if not args.mine:
+        capture['camera_source'] = 'alpaca'
+    if args.interval is not None:
+        capture['zwo_interval'] = float(args.interval)
     if args.mine:
         with open(os.path.join(real, 'config.json'), encoding='utf-8') as fh:
             cfg = json.load(fh)
         for name in ('allsky_calibration.json', 'allsky_obstruction.npz'):
             if os.path.exists(os.path.join(real, name)):
                 shutil.copy2(os.path.join(real, name), app_dir)
-        cfg.pop('alpaca_camera', None)
+        if camera and 'host' in camera and camera['host'] != cfg.get('alpaca_camera', {}).get('host'):
+            # Another camera than the saved one: its UniqueID would fail the gate.
+            cfg.pop('alpaca_camera', None)
         overlay = cfg.setdefault('allsky_overlay', {})
         cal = overlay.get('calibration_file') or ''
         if cal and os.path.isfile(cal):
@@ -262,7 +302,7 @@ def build_config(args, overrides, outdir, app_dir, real):
         cfg = {
             'zwo_auto_exposure': False,
             'weather': {'latitude': str(args.lat), 'longitude': str(args.lon)},
-            'camera_profiles': {f'alpaca:{args.host}:{args.port}:{args.device}':
+            'camera_profiles': {f'alpaca:{args.host}:{args.port}:{args.device or 0}':
                                 {'exposure_ms': exposure, 'gain': 100}},
         }
         for off in OFF.values():
@@ -281,7 +321,14 @@ def _repoint(value, real, copy):
     if isinstance(value, str) and value and os.path.isabs(value):
         try:
             if os.path.commonpath([os.path.realpath(value), os.path.realpath(real)]) == os.path.realpath(real):
-                return os.path.join(copy, os.path.relpath(os.path.realpath(value), os.path.realpath(real)))
+                target = os.path.join(copy, os.path.relpath(os.path.realpath(value), os.path.realpath(real)))
+                # A file the config points at (an overlay logo, a mask) comes
+                # along, or the run skips that work; folders stay empty.
+                if (os.path.isfile(value) and not os.path.exists(target)
+                        and os.path.getsize(value) <= COPY_FILE_LIMIT):
+                    os.makedirs(os.path.dirname(target), exist_ok=True)
+                    shutil.copy2(value, target)
+                return target
         except ValueError:
             pass
     return value
@@ -462,13 +509,15 @@ def summarise(results, reference):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
-    ap.add_argument('--host', default='127.0.0.1')
-    ap.add_argument('--port', type=int, default=11112)
-    ap.add_argument('--device', type=int, default=0)
+    ap.add_argument('--host', default=None, help='default: 127.0.0.1, or the saved camera with --mine')
+    ap.add_argument('--port', type=int, default=None, help='default: 11112, or the saved camera with --mine')
+    ap.add_argument('--device', type=int, default=None)
     ap.add_argument('--frames', type=int, default=8)
-    ap.add_argument('--interval', type=float, default=5.0, help='seconds between captures')
+    ap.add_argument('--interval', type=float, default=None,
+                    help='seconds between captures; default 5, or your own with --mine')
     ap.add_argument('--exposure-ms', type=float, default=None)
-    ap.add_argument('--timeout', type=float, default=900.0, help='per run, seconds')
+    ap.add_argument('--timeout', type=float, default=None,
+                    help='per run, seconds; default fits --frames at the interval')
     ap.add_argument('--width', type=int, default=3552, help='for the synthetic calibration')
     ap.add_argument('--lat', type=float, default=-33.9)
     ap.add_argument('--lon', type=float, default=151.2)
@@ -477,14 +526,32 @@ def main():
     ap.add_argument('--features', default=','.join(FEATURES),
                     help='subset, comma separated: ' + ','.join(FEATURES))
     ap.add_argument('--out-dir', default=None)
+    ap.add_argument('--keep-malloc-cache', action='store_true',
+                    help="macOS: keep libmalloc's large-block cache, as builds before issue #191's fix did")
+    ap.add_argument('--allow-running', action='store_true',
+                    help='run even though PFR Sentinel is open (not with the same camera)')
     ap.add_argument('--child', action='store_true', help=argparse.SUPPRESS)
     ap.add_argument('--overrides', default='{}', help=argparse.SUPPRESS)
     ap.add_argument('--out', default=None, help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if not args.mine:
+        args.host = args.host or '127.0.0.1'
+        args.port = args.port or 11112
+        args.interval = 5.0 if args.interval is None else args.interval
+    if args.timeout is None:
+        interval = args.interval
+        if interval is None:
+            with open(os.path.join(real_data_dir(), 'config.json'), encoding='utf-8') as fh:
+                interval = float(json.load(fh).get('zwo_interval', 5) or 5)
+        args.timeout = max(900.0, 3 * args.frames * interval + 300)
     if args.child:
         return child(args)
     if not (LINUX or MAC):
         sys.exit("Linux and macOS only")
+    app = running_app()
+    if app and not args.allow_running:
+        sys.exit(f"PFR Sentinel is running ({app[:80]}). Quit it first: the profile run "
+                 "would take its camera. --allow-running if it uses another camera.")
     args.features = [f for f in args.features.split(',') if f in FEATURES]
     out_dir = args.out_dir or tempfile.mkdtemp(prefix='pfr_memory_profile_')
     os.makedirs(out_dir, exist_ok=True)
@@ -494,9 +561,13 @@ def main():
         print(f"{name} ...", flush=True)
         cmd = [sys.executable, os.path.abspath(__file__), '--child', '--overrides', json.dumps(overrides),
                '--out', out] + [a for a in sys.argv[1:] if a != '--child']
+        env = dict(os.environ)
+        if MAC and not args.keep_malloc_cache:
+            # What the app runs with (services/macos_malloc_env.py).
+            env.update(MallocLargeCache='0')
         with open(os.path.join(out_dir, f'{name}.log'), 'w') as log:
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=log, text=True,
-                                  timeout=args.timeout + 120)
+                                  timeout=args.timeout + 120, env=env)
         print(''.join(line + '\n' for line in proc.stdout.splitlines() if line.startswith('  frame')), end='')
         if os.path.exists(out):
             with open(out, encoding='utf-8') as fh:

@@ -12,7 +12,10 @@ Typical call in the pipeline (before overlay rendering):
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageChops, ImageFilter
+
+# A pixel with any band above this is treated as clipped and left unsharpened.
+SATURATION_LEVEL = 250
 
 
 def apply_unsharp_mask(
@@ -44,27 +47,39 @@ def apply_unsharp_mask(
         Sharpened copy in the same type as the input (PIL Image or ndarray).
     """
     input_is_array = isinstance(frame, np.ndarray)
+    # filter() returns a new image and never writes its source, so the
+    # caller's frame needs no defensive copy.
+    pil_img = Image.fromarray(frame) if input_is_array else frame
 
-    if input_is_array:
-        pil_img = Image.fromarray(frame)
-    else:
-        pil_img = frame.copy()
-
-    sharpened_pil = pil_img.filter(
+    sharpened = pil_img.filter(
         ImageFilter.UnsharpMask(radius=radius, percent=amount, threshold=threshold)
     )
 
     # Restore saturated pixels from the original so bright objects (Moon,
-    # planets) are not ringed by sharpening haloes.
-    orig_arr = np.asarray(pil_img, dtype=np.uint8)
-    sharp_arr = np.asarray(sharpened_pil, dtype=np.uint8)
-
-    # sat_mask is True wherever any channel > 250 in the ORIGINAL frame.
-    # Shape: (H, W, 1) — broadcasts across all channels.
-    sat_mask = np.any(orig_arr > 250, axis=2, keepdims=True)
-    result_arr = np.where(sat_mask, orig_arr, sharp_arr).astype(np.uint8)
+    # planets) are not ringed by sharpening haloes. The mask is one 8-bit
+    # plane and the restore a paste into the sharpened copy: the numpy
+    # version held both frames as arrays, a boolean frame and two result
+    # frames — ~7x the image at once (issue #191: 289 MB at 3552 px).
+    mask = saturation_mask(pil_img)
+    if mask is not None:
+        sharpened.paste(pil_img, mask=mask)
 
     if input_is_array:
-        return result_arr
+        return np.asarray(sharpened).copy()
+    return sharpened
 
-    return Image.fromarray(result_arr, mode=pil_img.mode)
+
+def saturation_mask(img: Image.Image):
+    """Mode-'L' mask, 255 where any band of ``img`` exceeds 250, else None
+    when no pixel does."""
+    if all(high <= SATURATION_LEVEL for _, high in _band_extrema(img)):
+        return None
+    brightest = img.getchannel(0)
+    for band in range(1, len(img.getbands())):
+        brightest = ImageChops.lighter(brightest, img.getchannel(band))
+    return brightest.point(lambda v: 255 if v > SATURATION_LEVEL else 0)
+
+
+def _band_extrema(img: Image.Image):
+    extrema = img.getextrema()
+    return [extrema] if len(img.getbands()) == 1 else extrema

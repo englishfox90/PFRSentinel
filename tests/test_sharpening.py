@@ -175,3 +175,63 @@ class TestDisabledConfig:
         result = self._process(img, config)
         result_arr = np.asarray(result)
         assert not np.array_equal(arr, result_arr)
+
+
+# ---------------------------------------------------------------------------
+# Issue #191: the paste-based restore matches the numpy one it replaced
+# ---------------------------------------------------------------------------
+
+def _reference_unsharp(arr, radius=1.5, amount=80, threshold=3):
+    """The whole-frame numpy implementation before issue #191."""
+    from PIL import ImageFilter
+    pil_img = Image.fromarray(arr)
+    sharp = np.asarray(pil_img.filter(
+        ImageFilter.UnsharpMask(radius=radius, percent=amount, threshold=threshold)))
+    sat = np.any(arr > 250, axis=2, keepdims=True)
+    return np.where(sat, arr, sharp).astype(np.uint8)
+
+
+def _sky_with_clipped_blobs(seed, channels=3):
+    rng = np.random.default_rng(seed)
+    arr = rng.normal(60, 20, (150, 170, channels)).clip(0, 255).astype(np.uint8)
+    arr[40:60, 30:55] = 255                      # Moon
+    arr[100:104, 120:124, 0] = 253               # one channel just over the line
+    arr[10:13, 10:13] = 250                      # exactly on the line: sharpened
+    return arr
+
+
+@pytest.mark.parametrize('seed', [0, 1, 2])
+def test_matches_the_numpy_restore_exactly(seed):
+    arr = _sky_with_clipped_blobs(seed)
+    np.testing.assert_array_equal(apply_unsharp_mask(arr), _reference_unsharp(arr))
+    got = apply_unsharp_mask(Image.fromarray(arr))
+    assert got.mode == 'RGB'
+    np.testing.assert_array_equal(np.asarray(got), _reference_unsharp(arr))
+
+
+def test_matches_with_no_saturated_pixel():
+    arr = np.random.default_rng(4).integers(0, 240, (60, 70, 3), dtype=np.uint8)
+    np.testing.assert_array_equal(apply_unsharp_mask(arr), _reference_unsharp(arr))
+
+
+def test_rgba_alpha_counts_as_a_band_like_before():
+    arr = _sky_with_clipped_blobs(5, channels=4)
+    arr[..., 3] = np.where(np.arange(170) < 85, 255, 200)[None, :]
+    np.testing.assert_array_equal(np.asarray(apply_unsharp_mask(Image.fromarray(arr))),
+                                  _reference_unsharp(arr))
+
+
+def test_input_never_modified():
+    arr = _sky_with_clipped_blobs(6)
+    before = arr.copy()
+    img = Image.fromarray(arr)
+    apply_unsharp_mask(arr)
+    apply_unsharp_mask(img)
+    np.testing.assert_array_equal(arr, before)
+    np.testing.assert_array_equal(np.asarray(img), before)
+
+
+def test_array_result_is_writable_and_owned():
+    arr = _sky_with_clipped_blobs(7)
+    out = apply_unsharp_mask(arr)
+    assert out.flags.writeable and out.flags.owndata

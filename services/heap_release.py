@@ -10,8 +10,11 @@ the next frame's peak unchanged. Memory freed later by other threads waits
 for the next frame's call.
 
 On Linux that retention is what RSS and the resource monitor's private
-figure (RssAnon) see. Whether the macOS call lowers phys_footprint has not
-been measured.
+figure (RssAnon) see. On macOS the call was measured on the Mac mini
+(2026-12-08, scripts/dev/macos_heap_probe.py) and released 0 MB: what kept
+freed frames in the footprint there is libmalloc's large-block cache, which
+the app turns off at launch instead (macos_malloc_env.py). The call stays,
+harmless, for small and medium blocks.
 
 * Linux (glibc): ``malloc_trim(0)`` — releases the free top of every arena
   and madvises free pages inside them.

@@ -22,6 +22,7 @@ from services.diagnostics_bundle import (
     allsky_buffer_dump_files, allsky_calibration_history_files, build_bundle,
     default_bundle_path, environment_info)
 from services.logger import app_logger
+from services.memory_timeline import memory_report_files
 from services.raw_frame_export import export_raw_frame
 from services.reveal_in_file_manager import reveal_path
 from version import __version__
@@ -76,6 +77,7 @@ class DiagnosticsController(QObject):
 
             extra = {f'frames/{os.path.basename(p)}': p for p in frame_files}
             extra.update(self._calibration_files(config_data))
+            extra.update(memory_report_files(work_dir))
             latest = self._latest_output_file(config_data)
             if latest:
                 extra[f'frames/latest_output{os.path.splitext(latest)[1]}'] = latest
