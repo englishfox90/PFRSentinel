@@ -204,13 +204,14 @@ def auto_stretch_image(img, config, raw_16bit=None):
             # float32 temp (83 MB at 2628x2628) for no reader.
             np.multiply(stretched, 255.0, out=stretched)
             stretched_uint8 = stretched.astype(np.uint8)
+            stretched = img_array = None
 
         result_img = Image.fromarray(stretched_uint8, mode=img.mode)
+        del stretched_uint8
 
         if saturation_boost != 1.0 and result_img.mode in ('RGB', 'RGBA'):
-            from PIL import ImageEnhance
-            enhancer = ImageEnhance.Color(result_img)
-            result_img = enhancer.enhance(saturation_boost)
+            from .banded_enhance import enhance_color_in_place
+            enhance_color_in_place(result_img, saturation_boost)
             app_logger.debug(f"Auto-stretch saturation boost: {saturation_boost:.2f}")
 
         return result_img

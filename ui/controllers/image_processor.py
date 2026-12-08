@@ -297,8 +297,10 @@ class ImageProcessorWorker(QThread):
                 img = auto_stretch_image(img, auto_stretch_config, raw_16bit=raw_16bit)
                 app_logger.debug("Applied auto-stretch")
             
-            # Cache stretched image for preview
-            stretched_for_preview = img.copy()
+            # The clean frame for timelapse, meteor and calibration. Not a copy
+            # (50 MB at 3552 px): every later step returns a new image; only
+            # an in-place draw (timestamp, RGBA overlays) copies first.
+            stretched_for_preview = img
 
             allsky_cfg = config.get('allsky_overlay', {})
 
@@ -327,6 +329,8 @@ class ImageProcessorWorker(QThread):
             
             # Add timestamp corner
             if timestamp_corner:
+                if img is stretched_for_preview:
+                    img = img.copy()
                 draw = ImageDraw.Draw(img)
                 timestamp_text = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
                 font = load_font(20, 'text')
@@ -474,6 +478,8 @@ class ImageProcessorWorker(QThread):
             # the main window rebuilds it on every settings edit (units, key,
             # location).
             weather = getattr(self._main_window, 'weather_service', None)
+            if img is stretched_for_preview and img.mode == 'RGBA':
+                img = img.copy()  # add_overlays draws on an RGBA input in place
             output_img = add_overlays(img, overlays, metadata,
                                       image_cache=self._overlay_image_cache,
                                       weather_service=weather)
