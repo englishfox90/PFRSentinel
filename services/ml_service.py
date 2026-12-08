@@ -224,6 +224,12 @@ class MLService:
         self._init_sky_classifier()
         return self._roof_classifier, self._sky_classifier, self._roof_error, self._sky_error
 
+    def active_models(self) -> Dict[str, Optional[str]]:
+        """Model version doing each job, None when none is loaded; a fallback to v1
+        (78 % on a rig it never saw) shows here, in every result and in /status."""
+        return {job: getattr(clf, 'version', f'{job}_classifier_v1') if clf is not None else None
+                for job, clf in (('roof', self._roof_classifier), ('sky', self._sky_classifier))}
+
     def is_available(self) -> bool:
         """Check if ML service has any models available."""
         return self._roof_classifier is not None or self._sky_classifier is not None
@@ -274,6 +280,7 @@ class MLService:
             'static_ratio': None,
             'frame_is_static': False,
         }
+        results['roof_model'], results['sky_model'] = self.active_models().values()
 
         # Build analysis context from image. This runs first and releases its
         # own plane before the shared luminance plane below is allocated, so the

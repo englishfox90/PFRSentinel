@@ -225,6 +225,10 @@ The models ship with the application and run with ONNX Runtime. They load when y
 
 In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and, from the next release, the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
 
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> If a newer model file is missing or won't load, PFR Sentinel falls back to the older model and writes a warning to the log. The sky model is also tied to the roof model it was trained with: if the two don't match, the older sky model is used. To see which models are running, look for `ML Service: Loaded roof classifier from roof_classifier_v2.onnx` (and the sky line) near the top of the log, or read `ml_models` in the [web server's](Web-Server) `/status`. `roof_classifier_v1` there means the older roof model is deciding Open or Closed, and it is less reliable on an observatory it was not trained on. If a model starts failing on frames, one warning is logged, and a line follows when it works again.
+
 Development builds can additionally save per-frame calibration data (FITS and JSON files with the model predictions) for retraining. That is a developer tool and is not part of the released application.
 
 ---

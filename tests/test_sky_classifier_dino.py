@@ -291,6 +291,35 @@ def test_dev_export_sky_never_reuses_an_earlier_frames_features(monkeypatch, tmp
     assert mlp._last_roof_features == (None, None)
 
 
+def test_active_models_are_reported_in_results_and_status(monkeypatch, tmp_path):
+    from services import ml_service
+    from services.web_output import ImageHTTPHandler
+    service, _ = _service(_RoofSession(logit=4.0), monkeypatch=monkeypatch, tmp_path=tmp_path)
+    service._init_sky_classifier()
+    service._models_loaded = service._initialized = True
+    assert service.active_models() == {"roof": "roof_classifier_v2", "sky": "sky_classifier_v2"}
+    results = service.analyze_image(np.zeros((64, 64), np.float32),
+                                    config={"enabled": True, "roof_classifier": True, "sky_classifier": True})
+    assert (results["roof_model"], results["sky_model"]) == ("roof_classifier_v2", "sky_classifier_v2")
+    monkeypatch.setattr(ml_service, "get_ml_service", lambda: service)
+    assert ImageHTTPHandler._build_status_dict()["ml_models"] == service.active_models()
+
+
+def test_a_fallback_to_v1_is_visible(monkeypatch):
+    from ml.roof_classifier import RoofClassifier
+
+    def broken(cls, path):
+        raise RuntimeError("truncated file")
+    monkeypatch.setattr(RoofDinoClassifier, "load", classmethod(broken))
+    monkeypatch.setattr(RoofClassifier, "load", classmethod(lambda cls, p: object()))
+    real_exists = Path.exists
+    monkeypatch.setattr(Path, "exists", lambda self: True if self.name.startswith("roof_classifier_v")
+                        else real_exists(self))
+    service = _new_service()
+    service._init_roof_classifier()
+    assert service.active_models() == {"roof": "roof_classifier_v1", "sky": None}
+
+
 def test_shipped_sky_head_is_stamped_for_the_shipped_roof_model():
     """Not `requires_ml_models`: both files are in the repo, so CI catches a roof
     model committed without retraining (and re-stamping) the sky head."""
