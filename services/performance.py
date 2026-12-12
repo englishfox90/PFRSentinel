@@ -66,8 +66,19 @@ def get_process_memory() -> Optional[dict]:
     return _proc_status_memory()
 
 
-def _win32_process_memory() -> Optional[dict]:
-    try:
+_win32_api = None
+
+
+def _win32_memory_api():
+    """(PROCESS_MEMORY_COUNTERS, GetCurrentProcess, GetProcessMemoryInfo),
+    built once. The Structure class must not be redefined per call: up to
+    Python 3.13, ctypes.POINTER() keeps every pointer type it makes in the
+    module-level ctypes._pointer_type_cache for the life of the process, so a
+    class defined inside this function leaked ~8 KB a call — ~1 MB a frame
+    once memory_timeline sampled it every 50 ms (issue #191 dev builds).
+    """
+    global _win32_api
+    if _win32_api is None:
         import ctypes
         from ctypes import wintypes
 
@@ -97,11 +108,20 @@ def _win32_process_memory() -> Optional[dict]:
         psapi.GetProcessMemoryInfo.argtypes = [
             wintypes.HANDLE, ctypes.POINTER(PROCESS_MEMORY_COUNTERS), wintypes.DWORD,
         ]
+        _win32_api = (PROCESS_MEMORY_COUNTERS, kernel32.GetCurrentProcess,
+                      psapi.GetProcessMemoryInfo)
+    return _win32_api
 
-        counters = PROCESS_MEMORY_COUNTERS()
+
+def _win32_process_memory() -> Optional[dict]:
+    try:
+        import ctypes
+
+        counters_type, get_current_process, get_process_memory_info = _win32_memory_api()
+        counters = counters_type()
         counters.cb = ctypes.sizeof(counters)
-        if psapi.GetProcessMemoryInfo(
-            kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb
+        if get_process_memory_info(
+            get_current_process(), ctypes.byref(counters), counters.cb
         ):
             return {
                 'working_set_mb': counters.WorkingSetSize / _MB,

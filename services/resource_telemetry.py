@@ -30,8 +30,20 @@ INTERVAL_S = 3 * 3600           # eight points a day per install
 _MB = 1024 * 1024
 
 
+_system_ram_mb: Optional[float] = None
+
+
 def system_memory_mb() -> Optional[float]:
-    """Physical RAM of the machine in MB, or None."""
+    """Physical RAM of the machine in MB, or None. Read once: it cannot
+    change, and on Windows each read used to define a ctypes Structure,
+    which ctypes.POINTER() keeps forever up to Python 3.13."""
+    global _system_ram_mb
+    if _system_ram_mb is None:
+        _system_ram_mb = _read_system_memory_mb()
+    return _system_ram_mb
+
+
+def _read_system_memory_mb() -> Optional[float]:
     try:
         if sys.platform == 'win32':
             import ctypes
