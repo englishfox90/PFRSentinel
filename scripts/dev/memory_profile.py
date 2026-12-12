@@ -24,8 +24,15 @@ With --mine the copy still differs from the real app in what SILENCE turns
 off (weather fetches, Discord / Hermes / YouTube posts, ML contribution,
 cleanup, analytics, the ASCOM safety outputs) and in where it writes.
 
-Not shipped and not imported by the app. Windows is not supported (it has no
-per-run data root override that leaves the real one alone).
+On Windows each run's data root is a temporary %LOCALAPPDATA%, which
+get_app_data_dir() reads before anything else; private memory there is the
+process's private bytes, and the Windows heap has nothing to ask for back,
+so "released" equals the plain sample.
+
+    # long run, to see what each frame leaves behind:
+    python scripts/dev/memory_profile.py --frames 200 --interval 1 --features ml
+
+Not shipped and not imported by the app.
 """
 import argparse
 import ctypes
@@ -42,6 +49,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LINUX = sys.platform.startswith('linux')
 MAC = sys.platform == 'darwin'
+WIN = sys.platform == 'win32'
 
 FEATURES = {
     'stretch': {'auto_stretch': {'enabled': True}, 'sharpening': {'enabled': True}},
@@ -88,9 +96,14 @@ def running_app():
     """Command line of a running PFR Sentinel (the app, or main.py from a
     source checkout), or None. A USB camera opens in one process only, so a
     profile run beside the app steals it, and the app loses its camera."""
+    if WIN:
+        ps = ("Get-CimInstance Win32_Process | ForEach-Object "
+              "{ \"$($_.ProcessId) $($_.CommandLine)\" }")
+        argv = ['powershell', '-NoProfile', '-Command', ps]
+    else:
+        argv = ['ps', '-axo', 'pid=,command=']
     try:
-        out = subprocess.run(['ps', '-axo', 'pid=,command='], capture_output=True,
-                             text=True, timeout=10).stdout
+        out = subprocess.run(argv, capture_output=True, text=True, timeout=30).stdout
     except (OSError, subprocess.SubprocessError):
         return None
     mine = {os.getpid(), os.getppid()}
@@ -98,7 +111,9 @@ def running_app():
         pid, _, command = line.strip().partition(' ')
         if not pid.isdigit() or int(pid) in mine or 'memory_profile.py' in command:
             continue
-        frozen = 'PFR Sentinel.app/Contents/MacOS' in command or command.split(' ')[0].endswith('/PFRSentinel')
+        frozen = ('PFR Sentinel.app/Contents/MacOS' in command
+                  or command.split(' ')[0].endswith('/PFRSentinel')
+                  or 'PFRSentinel.exe' in command)
         source = 'main.py' in command and 'PFRSentinel' in command
         if frozen or source:
             return command.strip()
@@ -248,6 +263,8 @@ def inventory(min_mb=4.0):
 def real_data_dir():
     if MAC:
         return os.path.expanduser('~/Library/Application Support/PFRSentinel')
+    if WIN:
+        return os.path.join(os.environ['LOCALAPPDATA'], 'PFRSentinel')
     base = os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
     return os.path.join(base, 'PFRSentinel')
 
@@ -359,7 +376,7 @@ def child(args):
     elif MAC:
         os.environ['HOME'] = root
     else:
-        sys.exit("Windows is not supported")
+        os.environ['LOCALAPPDATA'] = root
     os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
     sys.path.insert(0, REPO)
 
@@ -546,8 +563,6 @@ def main():
         args.timeout = max(900.0, 3 * args.frames * interval + 300)
     if args.child:
         return child(args)
-    if not (LINUX or MAC):
-        sys.exit("Linux and macOS only")
     app = running_app()
     if app and not args.allow_running:
         sys.exit(f"PFR Sentinel is running ({app[:80]}). Quit it first: the profile run "
@@ -565,6 +580,9 @@ def main():
         if MAC and not args.keep_malloc_cache:
             # What the app runs with (services/macos_malloc_env.py).
             env.update(MallocLargeCache='0')
+        if WIN:
+            # What main.py sets before numpy loads (services/blas_threads.py).
+            env.setdefault('OPENBLAS_NUM_THREADS', '1')
         with open(os.path.join(out_dir, f'{name}.log'), 'w') as log:
             proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=log, text=True,
                                   timeout=args.timeout + 120, env=env)
