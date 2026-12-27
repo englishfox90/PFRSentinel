@@ -31,6 +31,9 @@ LINK_STATE_LABELS = {
     # Alpaca: the reconnect answered but no frame has arrived since (issue #177).
     'unconfirmed': "Reconnected · waiting for a frame",
     'stalled': "Camera not finishing exposures",
+    # The controller's start_state: no session exists yet (issue #211).
+    'connecting': "Connecting to camera…",
+    'start_retry': "Camera not connected · retrying",
 }
 
 
@@ -286,6 +289,9 @@ class AppBar(QFrame):
         self.update_primary_action(is_capturing, self._camera_connected)
         session = getattr(camera_controller, 'zwo_camera', None) if is_capturing else None
         self._link_state = getattr(session, 'link_state', 'ok') or 'ok'
+        start_state = getattr(camera_controller, 'start_state', None) if is_capturing else None
+        if isinstance(start_state, str):
+            self._link_state = start_state
 
         if is_capturing:
             if camera_controller and hasattr(camera_controller, 'zwo_camera'):

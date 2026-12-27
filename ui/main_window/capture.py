@@ -176,6 +176,9 @@ class _MainWindowCaptureMixin(_CameraDetectMixin, _CaptureWatchdogMixin, _Alpaca
             self.status_timer.setInterval(1000)
 
             self.app_bar.set_camera_status('connected', 'Ready')
+            # The line above says "Connected" whatever happened; the pill's own
+            # rules know when the last start could not open the camera.
+            self._refresh_camera_pill()
 
             self._update_start_button()
 

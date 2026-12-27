@@ -156,3 +156,66 @@ class TestController:
         ctrl = _controller(tmp_path)
         ctrl.stop_capture()
         assert ctrl._user_requested_stop is False
+
+
+class TestWindowState:
+    """Issue #211: the window kept showing a capture in progress with no camera."""
+
+    def test_start_state_follows_the_start(self, qt_app, tmp_path):
+        ctrl = _controller(tmp_path)
+        assert ctrl.start_state is None
+        ctrl._capture_starting = True
+        assert ctrl.start_state == 'connecting'
+        ctrl._on_capture_start_done(False, "Invalid ID")
+        assert ctrl.start_state == 'start_retry'
+        ctrl.stop_capture()
+        assert ctrl.start_state is None
+
+    def test_a_start_that_will_not_be_retried_ends_the_capture_state(self, qt_app, tmp_path):
+        ctrl = _controller(tmp_path, auto_recovery=False)
+        stopped = []
+        ctrl.capture_stopped.connect(lambda: stopped.append(True))
+        ctrl._on_capture_start_done(False, "Invalid ID")
+        assert stopped == [True]
+        assert ctrl.start_state is None
+
+    def test_a_setup_error_ends_the_capture_state(self, qt_app, tmp_path):
+        ctrl = _controller(tmp_path)
+        stopped = []
+        ctrl.capture_stopped.connect(lambda: stopped.append(True))
+        ctrl._start_needs_user = True
+        ctrl._on_capture_start_done(False, "No camera selected and 2 cameras present")
+        assert stopped == [True]
+
+    def test_a_retried_start_keeps_the_capture_state(self, qt_app, tmp_path):
+        ctrl = _controller(tmp_path)
+        stopped = []
+        ctrl.capture_stopped.connect(lambda: stopped.append(True))
+        ctrl._on_capture_start_done(False, "Invalid ID")
+        assert stopped == []
+        ctrl._cancel_auto_recovery_timer()
+
+    def test_the_failure_is_remembered_until_a_start_works(self, qt_app, tmp_path):
+        ctrl = _controller(tmp_path)
+        ctrl._on_capture_start_done(False, "Invalid ID")
+        ctrl._cancel_auto_recovery_timer()
+        assert ctrl.last_start_error == "Invalid ID"
+        ctrl.zwo_camera = MagicMock()
+        ctrl._on_capture_start_done(True, "")
+        assert ctrl.last_start_error == ''
+
+    @pytest.mark.parametrize("mode, failed, expected", [
+        ("camera", "Invalid ID", "Camera not connected"),
+        ("camera", "", None),
+        ("watch", "Invalid ID", None),
+    ])
+    def test_idle_pill_stops_claiming_a_connection(self, tmp_path, mode, failed, expected):
+        from types import SimpleNamespace
+        from ui.main_window.alpaca_camera import _AlpacaCameraMixin
+        config = Config(str(tmp_path / "config.json"))
+        config.set("camera_source", "zwo")
+        config.set("capture_mode", mode)
+        window = _AlpacaCameraMixin()
+        window.config = config
+        window.camera_controller = SimpleNamespace(last_start_error=failed)
+        assert window._camera_idle_label() == expected

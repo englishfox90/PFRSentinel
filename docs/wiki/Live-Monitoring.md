@@ -85,6 +85,7 @@ At the right-hand end, the capture/camera pill shows:
 | Idle | **CAMERA** "Connected · idle" |
 | Idle, Alpaca camera not yet reached | **CAMERA** "Alpaca · not connected": in [Alpaca Camera](Alpaca-Camera) mode, shown until a **Test Connection** passes or capture runs against the current host, port and device. **Start Capture** is still available. New in the next release. |
 | Capturing, camera recovering | Amber **CAPTURE** pill with "Reconnecting to camera…" while a reconnect runs, or "Camera lost · retrying" while it waits for the next attempt. ZWO and Alpaca cameras alike. New in the next release. |
+| Starting, no camera open yet | Amber **CAPTURE** pill with "Connecting to camera…" while the camera is being opened, or "Camera not connected · retrying" while a failed start waits for its next attempt. New in the next release — version 3.8.0 and earlier show "Capturing · frame 0" here. |
 | Capturing, Alpaca camera reconnected | Amber **CAPTURE** pill with "Reconnected · waiting for a frame" after a reconnect, until the next frame arrives, or "Camera not finishing exposures" while the camera answers but its exposures never finish (see [Alpaca Camera](Alpaca-Camera#when-the-camera-answers-but-exposures-never-finish)). New in the next release. |
 | No camera | Red **CAMERA** "Disconnected" (or "Camera error" after a camera failure) |
 
