@@ -201,6 +201,14 @@ class ZWOCamera(CaptureSessionBase):
         
         return success
     
+    def power_cycle_camera(self) -> bool:
+        """USB disable/enable, then reopen. For the capture loop, once per outage,
+        when reconnects succeed but no frame arrives. False if it could not run."""
+        from .camera_reconnect import power_cycle
+        if power_cycle(self._connection, self.camera_name) is None:
+            return False
+        return bool(self.reconnect_camera_safe())
+
     @property
     def last_connect_error(self) -> str:
         """Why the last connect failed, in words fit for the user ('' after success)."""

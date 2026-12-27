@@ -143,6 +143,31 @@ def run_recovery_ladder(conn, camera_to_find: str,
     return target_found, target_index, post_recovery
 
 
+def power_cycle(conn, camera_name: Optional[str]) -> Optional[int]:
+    """USB disable/enable for a camera that opens but never delivers a frame.
+
+    ``reconnect_safe`` forces the disable/enable only when the open fails. A
+    camera whose every exposure fails reopens fine each time, so it never got
+    that step and cycled fail → reconnect → fail all night (issue #211).
+    Returns the camera's index after the cycle, or None when it could not run
+    (no USB reset on this OS, not Administrator, no camera name) or the camera
+    did not come back.
+    """
+    if not camera_name or not conn._usb_disable_enable_func or not conn.auto_recovery_enabled:
+        return None
+    if not conn._is_running_as_admin():
+        conn.log("⚠ The camera reopens but no exposure completes. A USB disable/enable "
+                 "would be tried next, but it needs Administrator — run the app as "
+                 "Administrator, or unplug and replug the camera.")
+        return None
+    conn.log("⚠ The camera reopens but no exposure completes — "
+             "power-cycling its USB device (disable/enable)...")
+    if conn.camera:
+        conn.disconnect()
+    found, index, _post = run_recovery_ladder(conn, camera_name, force_disable_enable=True)
+    return index if found else None
+
+
 def reconnect_without_recovery(conn, camera_to_find: Optional[str],
                                serial_to_find: Optional[str], settings,
                                allow_fallback: bool) -> bool:
