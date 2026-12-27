@@ -11,6 +11,7 @@ import threading
 from typing import Optional, List, Dict, Callable, Any
 from .camera_config import verify_camera_identity, configure_camera, wait_for_controls_ready
 from .camera_utils import call_with_timeout, SDKTimeoutError
+from . import connect_failure_text as failure_text
 from .sdk_lock import SDK_LOCK
 
 # Hard upper bounds (seconds) on blocking ZWO SDK C-calls. These calls cannot
@@ -66,6 +67,8 @@ class CameraConnection:
         # Stable hardware serial of the currently-connected camera (the
         # authoritative identity; index/name are non-unique/unstable).
         self.camera_serial: Optional[str] = None
+        # Why the last connect / reconnect failed, for the user ('' after success).
+        self.last_error: str = ''
 
         # Camera capabilities (populated on connect)
         self.camera_info: dict = {}
@@ -262,11 +265,13 @@ class CameraConnection:
             True if successful, False otherwise
         """
         self.log(f"=== Connecting to Camera (Index: {camera_index}) ===")
+        self.last_error = ''
 
         if not self.asi:
             self.log("SDK not initialized, initializing now...")
             if not self.initialize_sdk():
                 self.log("Connection failed: SDK initialization failed")
+                self.last_error = failure_text.SDK_INIT_FAILED
                 return False
 
         try:
@@ -357,6 +362,7 @@ class CameraConnection:
                         f"{camera_info['PixelSize']}µm)"
                     )
                     self.log("  Closing wrong camera and failing connection.")
+                    self.last_error = failure_text.name_mismatch(expected, actual, camera_index)
                     try:
                         self.camera.close()
                     except Exception:
@@ -379,6 +385,7 @@ class CameraConnection:
                     f"{expected_camera_serial} at index {camera_index}, but SDK "
                     f"returned {actual_serial}. Closing wrong camera and failing."
                 )
+                self.last_error = failure_text.serial_mismatch(actual_name)
                 try:
                     self.camera.close()
                 except Exception:
@@ -458,6 +465,7 @@ class CameraConnection:
 
         except Exception as e:
             self.log(f"✗ ERROR connecting to camera: {e}")
+            self.last_error = failure_text.describe_connect_failure(e)
             import traceback
             self.log(f"Stack trace: {traceback.format_exc()}")
 

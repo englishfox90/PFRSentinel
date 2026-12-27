@@ -201,6 +201,11 @@ class ZWOCamera(CaptureSessionBase):
         
         return success
     
+    @property
+    def last_connect_error(self) -> str:
+        """Why the last connect failed, in words fit for the user ('' after success)."""
+        return self._connection.last_error
+
     def connect_camera(self, camera_index=0):
         """
         Connect to a specific camera.

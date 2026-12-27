@@ -25,6 +25,8 @@ These are real bugs that have shipped in this project. Get them right.
 ## Reconnect
 - Cameras drop off USB occasionally — the reconnect path in `camera_connection.py` must remain idempotent. Don't add state that prevents repeated init attempts.
 - Windows USB reset uses `CM_Reenumerate_DevNode()` via ctypes. Wrap in try/except and fall back gracefully on non-Windows or unprivileged sessions.
+- A failed connect must say why (issue #211): `CameraConnection.connect` and `camera_reconnect` set `conn.last_error` at every `return False`, worded by `connect_failure_text`, and `ZWOCamera.last_connect_error` hands it to the controller. A new failure path sets it too.
+- A start that fails before the first frame is retried under `camera_auto_recovery` on both backends (a rig can boot before the camera has enumerated). Only `errors.CameraSetupError` (no SDK library, no camera selected on a multi-camera rig) is not retried.
 - There is deliberately **no USB reset on macOS or Linux** (issue #39). Recovery there is `stop_capture()`, the plain reconnect and the app-restart policy, so none of those may come to depend on a USB reset having happened.
 
 ## Disconnect / cleanup

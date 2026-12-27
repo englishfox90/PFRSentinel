@@ -63,6 +63,7 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
         # 24/7 rigs: without auto-recovery a single SDK wedge ends captures
         # for the night. See _schedule_auto_recovery.
         self._user_requested_stop = False
+        self._start_needs_user = False
         self._auto_recovery_attempts = 0
         self._auto_recovery_schedule = [30, 120, 300, 900, 1800]
         self._auto_recovery_timer: QTimer | None = None
@@ -169,6 +170,7 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
 
         self._cancel_auto_recovery_timer()
         self._user_requested_stop = False
+        self._start_needs_user = False
 
         # Torn down on the start worker, before it makes any SDK call of its own.
         stale_camera = self.zwo_camera
@@ -234,8 +236,10 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
 
         except Exception as e:
             import traceback
+            from services.camera.errors import CameraSetupError
             app_logger.error(f"Failed to start capture: {e}")
             app_logger.debug(f"Stack trace: {traceback.format_exc()}")
+            self._start_needs_user = isinstance(e, CameraSetupError)
             self._capture_start_done.emit(False, str(e))
 
     def _wait_for_previous_capture(self):
@@ -323,18 +327,27 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
                 return
             if self._last_successful_frame_ts > 0:
                 self._schedule_auto_recovery()
-            elif alpaca:
-                # A rig can boot before its Alpaca server is listening.
-                app_logger.warning("Alpaca camera not reachable yet — retrying under auto-recovery")
-                self._schedule_auto_recovery()
-            else:
+            elif self._start_needs_user:
                 app_logger.warning(
-                    "Capture failed before first frame — not auto-recovering. "
-                    "Check connections and click Start when ready."
+                    "Capture cannot start until the camera setup is fixed — not "
+                    "retrying. Correct it on the Capture page and click Start."
                 )
+            else:
+                # A rig can boot before its Alpaca server is listening, or before
+                # a USB camera has finished enumerating (issue #211).
+                app_logger.warning(
+                    ("Alpaca camera not reachable yet" if alpaca else "Camera not ready yet")
+                    + " — retrying under auto-recovery")
+                self._schedule_auto_recovery()
+
     def stop_capture(self):
         """Stop camera capture"""
         if not self.is_capturing:
+            # A start that failed may have a retry pending, and one still
+            # connecting must be torn down when it lands: Stop covers both.
+            if self._capture_starting or self._auto_recovery_timer is not None:
+                self._user_requested_stop = True
+                self._cancel_auto_recovery_timer()
             return
 
         self._user_requested_stop = True

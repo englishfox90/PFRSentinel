@@ -311,7 +311,8 @@ class HeadlessRunner:
                 camera_index = 0
             
             if not self.zwo_camera.connect_camera(camera_index):
-                self._log(f"ERROR: Failed to connect to camera {camera_index}")
+                reason = getattr(self.zwo_camera, 'last_connect_error', '') or 'see the lines above'
+                self._log(f"ERROR: Failed to connect to camera {camera_index}: {reason}")
                 return False
 
             # Persist the serial learned on connect so it survives a restart and

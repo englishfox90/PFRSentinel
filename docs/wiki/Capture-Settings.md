@@ -185,6 +185,12 @@ PFR Sentinel is built to run unattended, so it tries hard to recover a camera th
 
 Details of each attempt are written to the [Logs](Logs) tab. From the next release, the camera pill in the status strip reads **Reconnecting to camera…** or **Camera lost · retrying** while this happens (see [Live Monitoring](Live-Monitoring)).
 
+**When capture won't start.** New in the next release — not available in version 3.8.0 or earlier:
+
+- The error now says why the camera could not be opened, for example that it was detected but would not open (another program may be using it, or it is still starting up), that it did not answer, or that a different camera is at the saved position. Earlier versions only said "Failed to connect to camera".
+- A start that fails before the first frame is retried on the same growing schedule (30 seconds, 2 minutes, 5 minutes, 15 minutes, then every 30 minutes), so a PC that boots before the camera is ready still starts capturing on its own. The log shows "Camera not ready yet — retrying under auto-recovery". Click **Stop** to cancel the retries.
+- Two problems are not retried, because only you can fix them: the ZWO SDK library is missing, or several cameras are connected and none is selected.
+
 If you click **Stop** and then **Start** while the old capture is still letting go of the camera, Start waits briefly, and if it still hasn't finished shows "The previous capture is still shutting down; try Start again in a few seconds". New in the next release.
 
 From the next release, an [Alpaca camera](Alpaca-Camera#when-the-connection-drops) gets the same reconnects and retries, but never a USB reset. The app restart is used only if the capture thread itself stops responding.
