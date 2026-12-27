@@ -7,6 +7,8 @@ Used internally by CameraConnection — do not import directly from other module
 import time
 from typing import Optional
 
+from . import connect_failure_text as failure_text
+
 
 def wait_for_stable_detection(conn, camera_name: str,
                                timeout_sec: float = 10.0,
@@ -141,6 +143,31 @@ def run_recovery_ladder(conn, camera_to_find: str,
     return target_found, target_index, post_recovery
 
 
+def power_cycle(conn, camera_name: Optional[str]) -> Optional[int]:
+    """USB disable/enable for a camera that opens but never delivers a frame.
+
+    ``reconnect_safe`` forces the disable/enable only when the open fails. A
+    camera whose every exposure fails reopens fine each time, so it never got
+    that step and cycled fail → reconnect → fail all night (issue #211).
+    Returns the camera's index after the cycle, or None when it could not run
+    (no USB reset on this OS, not Administrator, no camera name) or the camera
+    did not come back.
+    """
+    if not camera_name or not conn._usb_disable_enable_func or not conn.auto_recovery_enabled:
+        return None
+    if not conn._is_running_as_admin():
+        conn.log("⚠ The camera reopens but no exposure completes. A USB disable/enable "
+                 "would be tried next, but it needs Administrator — run the app as "
+                 "Administrator, or unplug and replug the camera.")
+        return None
+    conn.log("⚠ The camera reopens but no exposure completes — "
+             "power-cycling its USB device (disable/enable)...")
+    if conn.camera:
+        conn.disconnect()
+    found, index, _post = run_recovery_ladder(conn, camera_name, force_disable_enable=True)
+    return index if found else None
+
+
 def reconnect_without_recovery(conn, camera_to_find: Optional[str],
                                serial_to_find: Optional[str], settings,
                                allow_fallback: bool) -> bool:
@@ -160,12 +187,14 @@ def reconnect_without_recovery(conn, camera_to_find: Optional[str],
         detected = conn.detect_cameras()
         if not detected:
             conn.log("✗ RECONNECTION FAILED: no cameras detected")
+            conn.last_error = failure_text.NO_CAMERAS
             return False
         if camera_to_find:
             target_index = conn._find_camera_index_by_name(detected, camera_to_find)
         if target_index is None:
             if camera_to_find and not allow_fallback:
                 conn.log(f"✗ RECONNECTION FAILED: Target camera '{camera_to_find}' not found")
+                conn.last_error = failure_text.not_found(camera_to_find)
                 return False
             target_index = detected[0]['index']
             conn.log(f"Using first available camera at index {target_index}")
@@ -277,6 +306,7 @@ def reconnect_safe(conn, target_camera_name: Optional[str] = None,
                 conn.log("The originally-selected camera is not available.")
                 conn.log("⚠ Camera may require physical disconnect/reconnect or")
                 conn.log("  Device Manager > Disable device > wait 15s > Enable device")
+                conn.last_error = failure_text.not_found(camera_to_find)
                 return False
             else:
                 if detected:
@@ -284,11 +314,13 @@ def reconnect_safe(conn, target_camera_name: Optional[str] = None,
                     target_index = detected[0]['index']
                 else:
                     conn.log("✗ No cameras available at all")
+                    conn.last_error = failure_text.NO_CAMERAS
                     return False
 
     elif not detected:
         # No cameras at all and no specific target to recover
         conn.log("✗ No cameras detected")
+        conn.last_error = failure_text.NO_CAMERAS
         return False
 
     # If we have no target_index yet (no recovery was needed), find it
@@ -348,6 +380,7 @@ def reconnect_safe(conn, target_camera_name: Optional[str] = None,
     detected = conn.detect_cameras()
     if not detected:
         conn.log("✗ No cameras detected after SDK reset")
+        conn.last_error = failure_text.NO_CAMERAS
         return False
 
     target_index = detected[0]['index']

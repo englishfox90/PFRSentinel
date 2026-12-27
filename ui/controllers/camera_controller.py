@@ -63,6 +63,9 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
         # 24/7 rigs: without auto-recovery a single SDK wedge ends captures
         # for the night. See _schedule_auto_recovery.
         self._user_requested_stop = False
+        self._start_needs_user = False
+        # Why the last start failed ('' once one succeeds or a new one begins).
+        self.last_start_error = ''
         self._auto_recovery_attempts = 0
         self._auto_recovery_schedule = [30, 120, 300, 900, 1800]
         self._auto_recovery_timer: QTimer | None = None
@@ -169,6 +172,8 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
 
         self._cancel_auto_recovery_timer()
         self._user_requested_stop = False
+        self._start_needs_user = False
+        self.last_start_error = ''
 
         # Torn down on the start worker, before it makes any SDK call of its own.
         stale_camera = self.zwo_camera
@@ -234,8 +239,10 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
 
         except Exception as e:
             import traceback
+            from services.camera.errors import CameraSetupError
             app_logger.error(f"Failed to start capture: {e}")
             app_logger.debug(f"Stack trace: {traceback.format_exc()}")
+            self._start_needs_user = isinstance(e, CameraSetupError)
             self._capture_start_done.emit(False, str(e))
 
     def _wait_for_previous_capture(self):
@@ -296,12 +303,14 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
                 self.is_connected = False
                 return
             self.is_capturing = True
+            self.last_start_error = ''
             self._persist_learned_serial()
             self.capture_started.emit()
             app_logger.info("Camera capture started")
         else:
             self.is_capturing = False
             self.is_connected = False
+            self.last_start_error = err or "Failed to connect to camera"
             self.error.emit(err)
             from services.posthog_service import capture_error
             capture_error(Exception(err), context='camera_start')
@@ -312,6 +321,9 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
                     "Capture failed and automatic recovery is off — not retrying. "
                     "Click Start when the camera is ready."
                 )
+                # Nothing is running and nothing will retry: the window must
+                # not go on showing a capture in progress (issue #211).
+                self.capture_stopped.emit()
                 return
             alpaca = self._alpaca_source()
             if not alpaca and self._is_unrecoverable_error(err):
@@ -323,18 +335,39 @@ class CameraControllerQt(QObject, CameraRecoveryMixin):
                 return
             if self._last_successful_frame_ts > 0:
                 self._schedule_auto_recovery()
-            elif alpaca:
-                # A rig can boot before its Alpaca server is listening.
-                app_logger.warning("Alpaca camera not reachable yet — retrying under auto-recovery")
-                self._schedule_auto_recovery()
-            else:
+            elif self._start_needs_user:
                 app_logger.warning(
-                    "Capture failed before first frame — not auto-recovering. "
-                    "Check connections and click Start when ready."
+                    "Capture cannot start until the camera setup is fixed — not "
+                    "retrying. Correct it on the Capture page and click Start."
                 )
+                self.capture_stopped.emit()
+            else:
+                # A rig can boot before its Alpaca server is listening, or before
+                # a USB camera has finished enumerating (issue #211).
+                app_logger.warning(
+                    ("Alpaca camera not reachable yet" if alpaca else "Camera not ready yet")
+                    + " — retrying under auto-recovery")
+                self._schedule_auto_recovery()
+
+    @property
+    def start_state(self):
+        """'connecting' while a start is opening the camera, 'start_retry' while
+        a failed start waits for its retry, else None. The app bar shows it in
+        place of a frame count, which would claim a capture that isn't running."""
+        if self._capture_starting:
+            return 'connecting'
+        if not self.is_capturing and self._auto_recovery_timer is not None:
+            return 'start_retry'
+        return None
+
     def stop_capture(self):
         """Stop camera capture"""
         if not self.is_capturing:
+            # A start that failed may have a retry pending, and one still
+            # connecting must be torn down when it lands: Stop covers both.
+            if self._capture_starting or self._auto_recovery_timer is not None:
+                self._user_requested_stop = True
+                self._cancel_auto_recovery_timer()
             return
 
         self._user_requested_stop = True

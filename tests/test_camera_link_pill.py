@@ -89,3 +89,22 @@ def test_refresh_also_updates_the_primary_action(qapp):
     b.refresh_camera_pill()
     assert b.primary_btn.text() == "Start Capture"
     b.deleteLater()
+
+
+@pytest.mark.parametrize("start_state, text", [
+    ("connecting", "Connecting to camera…"),
+    ("start_retry", "Camera not connected · retrying"),
+])
+def test_a_start_that_has_no_camera_yet_never_shows_a_frame_count(bar, start_state, text):
+    """Issue #211: a failed start left "Capturing · frame 0" on the pill."""
+    b, strip = bar
+    b.update_status(True, 0, SimpleNamespace(zwo_camera=None, start_state=start_state))
+    assert strip.pill.value.text() == text
+    assert strip.pill._state_key[0] == 'reconnecting'
+
+
+def test_start_state_is_ignored_once_capture_is_not_running(bar):
+    b, strip = bar
+    b.set_camera_connected(True)
+    b.update_status(False, 0, SimpleNamespace(zwo_camera=None, start_state='start_retry'))
+    assert strip.pill.value.text() == "Connected · idle"

@@ -7,6 +7,8 @@ from services.logger import app_logger
 from services.camera.camera_source import alpaca_settings, camera_ready, is_alpaca
 
 ALPACA_NOT_CONNECTED_LABEL = "Alpaca · not connected"
+# A ZWO camera in the detected list whose last start could not open it.
+CAMERA_NOT_CONNECTED_LABEL = "Camera not connected"
 
 
 def alpaca_target(settings: dict) -> tuple:
@@ -22,10 +24,13 @@ class _AlpacaCameraMixin:
 
     def _camera_idle_label(self):
         """The app bar's idle pill text, or None for the usual "Connected · idle"."""
-        if not is_alpaca(self.config):
-            return None
-        target = alpaca_target(alpaca_settings(self.config))
         controller = getattr(self, 'camera_controller', None)
+        if not is_alpaca(self.config):
+            failed = getattr(controller, 'last_start_error', '')
+            camera_mode = self.config.get('capture_mode', 'camera') == 'camera'
+            return (CAMERA_NOT_CONNECTED_LABEL
+                    if camera_mode and failed and isinstance(failed, str) else None)
+        target = alpaca_target(alpaca_settings(self.config))
         if controller is not None and getattr(controller, 'is_connected', False):
             self._alpaca_verified_target = target
         return None if target == self._alpaca_verified_target else ALPACA_NOT_CONNECTED_LABEL

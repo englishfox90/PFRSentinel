@@ -91,6 +91,22 @@ def _link_after_reconnect(camera, wording, error, current):
     return 'stalled' if _stalled(camera, error) else 'unconfirmed'
 
 
+def _power_cycle(camera) -> bool:
+    """Ask the session to power-cycle its device; False when it can't or didn't.
+
+    Only a USB session offers ``power_cycle_camera`` (capabilities.usb_reset);
+    a network camera has nothing to cycle.
+    """
+    cycle = getattr(camera, 'power_cycle_camera', None)
+    if not callable(cycle) or not getattr(camera, 'auto_recovery_enabled', True):
+        return False
+    try:
+        return bool(cycle())
+    except Exception as e:
+        camera.log(f"USB power-cycle failed: {e}")
+        return False
+
+
 def capture_loop(camera: "CaptureSession"):
     """Background capture loop with automatic recovery and scheduled capture support."""
     wording = wording_for(camera)
@@ -139,6 +155,9 @@ def capture_loop(camera: "CaptureSession"):
     # to self-recover after a transient outage.
     long_retry_schedule = [300, 900, 3600]
     long_retry_cycle = 0
+    # One USB power-cycle per outage, for a camera that reopens but delivers no
+    # frame (reconnect_safe only escalates when the open itself fails).
+    power_cycle_spent = False
     last_schedule_log = None
     frames_captured = 0
     # The first frame after ANY reconnect (scheduled-window transition OR
@@ -290,7 +309,7 @@ def capture_loop(camera: "CaptureSession"):
                 img, metadata = camera.capture_single_frame()
 
                 consecutive_errors = 0
-                warmup_pending = reconnect_spent = False
+                warmup_pending = reconnect_spent = power_cycle_spent = False
                 camera._last_frame_time = time.time()
                 camera.link_state = 'ok'
                 if long_retry_mode:
@@ -494,8 +513,10 @@ def capture_loop(camera: "CaptureSession"):
 
                         if camera.reconnect_camera_safe():
                             camera.log("✓ Camera reconnected successfully")
-                            if not wording.errors_survive_reconnect:
-                                consecutive_errors = 0
+                            # The count stands until a frame arrives. Zeroing it
+                            # here let a camera that reopens but fails every
+                            # exposure cycle all night without ever reaching
+                            # long-retry (issue #211: 1,167 failures in one day).
                             camera.link_state = _link_after_reconnect(
                                 camera, wording, e, camera.link_state)
                             # Absorb the cold-open quirk on the FIRST frame after
@@ -534,7 +555,15 @@ def capture_loop(camera: "CaptureSession"):
                         wait_end = time.time() + backoff_time
                         while camera.is_capturing and time.time() < wait_end:
                             time.sleep(0.2)
+                elif not power_cycle_spent and _power_cycle(camera):
+                    # The device came back from a USB disable/enable: give it
+                    # one more round of attempts before backing off.
+                    power_cycle_spent = True
+                    consecutive_errors = 0
+                    warmup_pending = True
+                    camera._last_frame_time = time.time()
                 else:
+                    power_cycle_spent = True
                     # Max attempts reached — enter long-interval retry mode
                     # instead of permanently exiting. The rig is unattended;
                     # we'd rather keep trying every few minutes than leave

@@ -133,7 +133,8 @@ def test_zwo_still_resets_usb_on_an_unrecoverable_start_error(qt_app, tmp_path):
 @pytest.mark.parametrize("source,auto_recovery,retries", [
     ("alpaca", True, True),
     ("alpaca", False, False),
-    ("zwo", True, False),
+    ("zwo", True, True),   # issue #211: a USB camera can also boot late
+    ("zwo", False, False),
 ])
 def test_start_failure_before_the_first_frame(qt_app, tmp_path, source, auto_recovery, retries):
     ctrl = _controller(_config(tmp_path, source=source, auto_recovery=auto_recovery))

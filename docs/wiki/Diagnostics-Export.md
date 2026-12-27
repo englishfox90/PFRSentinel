@@ -66,6 +66,12 @@ If capture is not running, the most recent frame captured since the app was star
 
 Items that don't exist on your system (for example, no all-sky calibration) are simply left out and listed as missing in `summary.json`.
 
+### Size limit
+
+> **New in the next release** — not available in version 3.8.0 or earlier.
+
+GitHub does not accept a ZIP larger than 25 MB, so the bundle is kept under 24 MB. Logs and settings always go in. The other files are added smallest first, and a file that would take the ZIP past the limit (usually the raw frame or the unprocessed PNG from a high-resolution camera) is left out. `summary.json` lists anything left out under `left_out_for_size`, and the [Logs](Logs) tab shows a warning naming the files.
+
 ---
 
 ## What Is Redacted
@@ -105,4 +111,4 @@ Check the ZIP before sharing it publicly. The following are included as they are
 4. Drag the ZIP file from File Explorer into the **What happened?** box, or into a comment on the issue after it has been created. GitHub uploads it and inserts a link.
 5. Submit the issue.
 
-If the ZIP is too large for GitHub to accept, it is usually the raw frame from a high-resolution camera. Upload the ZIP to a file-sharing service and paste the link into the issue instead.
+In version 3.8.0 and earlier the ZIP can be too large for GitHub to accept (over 25 MB), usually because of the raw frame from a high-resolution camera. Open the ZIP, take out the `logs` folder, `summary.json` and `config.redacted.json`, zip those and attach that instead. From the next release the bundle stays under the limit on its own (see [Size limit](#size-limit)).
