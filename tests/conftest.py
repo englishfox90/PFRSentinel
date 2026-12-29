@@ -7,7 +7,16 @@ import sys
 import tempfile
 import shutil
 
-from services import app_config
+# Before the first `services` import: services/__init__ builds the app_logger
+# singleton, which opens sentinel.log at once. Unset, that is the developer's
+# real <app-data>/logs, and every test's log lines landed in it (and in the
+# next diagnostics ZIP). This holds the file until pytest's own temp root
+# exists; `_app_logger_writes_to_pytest_tmp` then moves it there. Assigned,
+# not setdefault: an inherited value could be a real log directory.
+_IMPORT_TIME_LOG_DIR = tempfile.mkdtemp(prefix="pfr_test_logs_")
+os.environ["PFRSENTINEL_LOG_DIR"] = _IMPORT_TIME_LOG_DIR
+
+from services import app_config  # noqa: E402
 
 # Add project root to path
 project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -37,6 +46,41 @@ def pytest_collection_modifyitems(config, items):
     for item in items:
         if "requires_windows" in item.keywords:
             item.add_marker(skip)
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _app_logger_writes_to_pytest_tmp(tmp_path_factory):
+    """Move app_logger's file into this session's pytest temp root.
+
+    The import-time directory above only bridges collection; once
+    ``tmp_path_factory`` exists the log goes under it, beside every other
+    file a test writes, and the bridge directory is removed. The variable
+    follows so a subprocess a test starts logs there too.
+    """
+    from services.logger import app_logger
+
+    log_dir = tmp_path_factory.getbasetemp() / "app_logs"
+    os.environ["PFRSENTINEL_LOG_DIR"] = str(log_dir)
+    app_logger.use_log_directory(log_dir)
+    shutil.rmtree(_IMPORT_TIME_LOG_DIR, ignore_errors=True)
+    yield log_dir
+
+
+def pytest_unconfigure(config):
+    """Remove the import-time log directory if nothing moved the log out.
+
+    The pytest-xdist controller imports this file but runs no tests, so its
+    logger never leaves the bridge directory. Close the file first: Windows
+    will not delete an open one.
+    """
+    from services.logger import app_logger
+
+    if os.path.normcase(str(app_logger.log_dir)) == os.path.normcase(_IMPORT_TIME_LOG_DIR):
+        handler = getattr(app_logger, "file_handler", None)
+        if handler is not None:
+            app_logger.file_logger.removeHandler(handler)
+            handler.close()
+    shutil.rmtree(_IMPORT_TIME_LOG_DIR, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
@@ -131,6 +175,24 @@ def _allsky_buffer_dumps_in_tmp(tmp_path_factory, monkeypatch):
         return holder[0]
 
     monkeypatch.setattr(app_config, "get_allsky_buffer_dir", _dump_dir)
+
+
+@pytest.fixture(autouse=True)
+def _allsky_overlay_not_withheld():
+    """Every test starts and ends with the all-sky overlay released.
+
+    ``discredit_policy``'s withhold flag is process-wide, and a calibration
+    service test that discredits its model leaves it set. Under pytest-xdist
+    a file's tests are split across workers, so a worker could run that test
+    and not the one after it that clears the flag; every later preview
+    render on that worker came back as the bare frame
+    (``test_image_output.py``'s burn-in tests on Linux CI, 2026-12-29).
+    """
+    from services.allsky import discredit_policy
+
+    discredit_policy.release_overlay()
+    yield
+    discredit_policy.release_overlay()
 
 
 @pytest.fixture(autouse=True)

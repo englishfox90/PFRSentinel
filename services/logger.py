@@ -177,7 +177,12 @@ class AppLogger:
         older wiki pages and support threads still point at the previous path,
         so leave a breadcrumb rather than migrating years of disposable logs.
         """
-        from .utils_paths import get_app_data_dir
+        from .utils_paths import get_app_data_dir, log_dir_override
+
+        # A relocated log directory (the test suite's) is not the move this
+        # notice is about, and the marker would land in the real root.
+        if log_dir_override():
+            return
 
         # The marker lives in the app data root, not the log directory:
         # diagnostics_bundle sweeps every recent file out of the log directory
@@ -199,6 +204,22 @@ class AppLogger:
         if legacy is not None and legacy != self.log_dir:
             notice += f" (previously {legacy}; any logs there were left in place)"
         self.info(notice)
+
+    def use_log_directory(self, log_dir):
+        """Write the file log to ``log_dir`` from now on.
+
+        Closes the current file and opens ``sentinel.log`` there; the GUI
+        queue and callbacks are untouched. For the test suite, which moves
+        the singleton into pytest's temp root once that exists.
+        """
+        log_dir = Path(log_dir)
+        log_dir.mkdir(parents=True, exist_ok=True)
+        old = getattr(self, 'file_handler', None)
+        if old is not None:
+            self.file_logger.removeHandler(old)
+            old.close()
+        self.log_dir = log_dir
+        self._setup_file_logging()
 
     def get_log_dir(self):
         """Get the log directory path for UI display"""
