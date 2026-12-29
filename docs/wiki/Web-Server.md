@@ -16,7 +16,7 @@ The web server is set up in the **Web Server** card on the [Output Settings](Out
 | **Image Path** | /latest | — | URL path for the latest image. |
 | **API Docs** | — | — | **Open API Docs** opens the server's reference page in your browser. |
 
-**Enable Capture Control API** and the **API Token** for the authenticated start/stop and `/conditions` endpoints are on the [NINA & ASCOM](NINA-and-ASCOM) tab from the next release (in this card in 3.8.0 and earlier); the card keeps a note with an **Open** button. See [Capture Control API](Capture-Control-API).
+**Enable Capture Control API** and the **API Token** for the authenticated start/stop and `/conditions` endpoints are on the [NINA & ASCOM](NINA-and-ASCOM) tab (in this card in 3.8.0 and earlier); the card keeps a note with an **Open** button. See [Capture Control API](Capture-Control-API).
 
 **When the server runs:** if **Enable Web Server** is on, the server starts when PFR Sentinel launches, and again when you start capture if it isn't already running. It stays up after you stop capture. Turning **Enable Web Server** on or off takes effect straight away while capture is running or the server is already up. If you turn it on while idle with no server running, it starts the next time you start capture. Changes to **Host**, **Port** or **Image Path** take effect the next time the server starts. To apply them, turn the switch off and on again while capturing, or restart PFR Sentinel.
 
@@ -35,7 +35,7 @@ The web server is set up in the **Web Server** card on the [Output Settings](Out
 | `/library`, `/library/image` | Recent frames from the Image Library. Only served when **Expose Web API** is on. See [Image Library](Image-Library). |
 | `/capture`, `/capture/start`, `/capture/stop` | Capture state and start/stop commands. Only served when the capture control API is enabled, and they need the API token. See [Capture Control API](Capture-Control-API). |
 | `/nina/target` | Where the NINA plugin reports the target it is imaging, for the [all-sky overlay](All-Sky-Overlay#nina-target). Same token. See [Capture Control API](Capture-Control-API#post-ninatarget). |
-| `/conditions` | The [imaging conditions](Imaging-Conditions) verdict NINA reads to pause and resume a sequence. Same token. New in the next release. |
+| `/conditions` | The [imaging conditions](Imaging-Conditions) verdict NINA reads to pause and resume a sequence. Same token. |
 
 Query strings don't affect which endpoint you reach, so `/latest?t=1764384123178` still returns the latest image. That makes cache-busting easy. A request for an unknown path returns `404` and lists the paths that are available.
 
@@ -53,7 +53,7 @@ The `/docs` page and the OpenAPI spec only list the library and capture control 
 
 - The image updates every time a frame is processed.
 - Until the first frame arrives after the server starts, the endpoint returns `404` with the message "No image available yet".
-- You get the processed frame with its text overlays. If you've set up [Output Framing](Image-Processing#output-framing) (new in the next release), the image is cut to your framing box. The [All-Sky Overlay](All-Sky-Overlay) is only included if you turn on **Web server (also Image Library)** under **Burn overlay into output** in the All-Sky settings.
+- You get the processed frame with its text overlays. If you've set up [Output Framing](Image-Processing#output-framing), the image is cut to your framing box. The [All-Sky Overlay](All-Sky-Overlay) is only included if you turn on **Web server (also Image Library)** under **Burn overlay into output** in the All-Sky settings.
 
 **Image size and format.** The web copy is sized for viewers like a NINA panel or a dashboard, not for archiving:
 
@@ -98,8 +98,8 @@ The age headers let a viewer notice that capture has stalled without comparing i
 | `timestamp` | string | This PC's local time, in ISO format. |
 | `capture` | object | Capture mode, state, interval, schedule, last and next capture times, recovery state and last error. |
 | `health` | object | Overall health (`ok`, `idle`, `degraded`, `recovering` or `error`) and the reasons behind it. |
-| `conditions` | object | The [imaging conditions](Imaging-Conditions) verdict in short: `imaging_ok`, `reasons`, `changed_at` and `stale`. Needs no token; the full verdict is at `/conditions`. New in the next release. |
-| `ml_models` | object | Which [ML model](ML-Models) is reading each job: `roof` is `roof_classifier_v2` or `roof_classifier_v1`, `sky` is `sky_classifier_v2` or `sky_classifier_v1`, and `null` when none is loaded. `roof_classifier_v1` means the newer roof model is missing or would not load and the older one has taken over. New in the next release. |
+| `conditions` | object | The [imaging conditions](Imaging-Conditions) verdict in short: `imaging_ok`, `reasons`, `changed_at` and `stale`. Needs no token; the full verdict is at `/conditions`. |
+| `ml_models` | object | Which [ML model](ML-Models) is reading each job: `roof` is `roof_classifier_v2` or `roof_classifier_v1`, `sky` is `sky_classifier_v2` or `sky_classifier_v1`, and `null` when none is loaded. `roof_classifier_v1` means the newer roof model is missing or would not load and the older one has taken over. |
 
 The `capture` and `health` blocks are described field by field on the [Capture Control API](Capture-Control-API) page and on the server's own `/docs` page. For a simple "is it working?" check, look at `health.status`. It changes from `ok` when capture is off, outside its schedule, stalled, recovering or failed.
 

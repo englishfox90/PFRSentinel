@@ -133,8 +133,6 @@ Fields with no data show "—".
 
 ### Imaging Conditions Grade
 
-> **New in the next release** — not available in version 3.8.0 or earlier.
-
 Under the frame details, **IMAGING CONDITIONS** shows what [Imaging Conditions](Imaging-Conditions) reported to NINA when that frame was taken. Scrub to a time to see why imaging was paused then.
 
 | Line | Description |
@@ -143,7 +141,7 @@ Under the frame details, **IMAGING CONDITIONS** shows what [Imaging Conditions](
 | Also | Any further reasons for the same frame. |
 | This frame alone | Shown when the frame's own result differed from the verdict: one bad frame does not pause imaging, and one good frame does not resume it. |
 | Stars at N% of clear sky | The frame's star count against the clear-sky baseline learned for your camera, with the Moon state that baseline was read for. Left out while the baseline was still being learned. |
-| Target N° from the Moon | How far the target NINA was imaging was from the Moon when the frame was taken. Shown only when NINA had reported a target and the Moon was up. *New in the next release.* |
+| Target N° from the Moon | How far the target NINA was imaging was from the Moon when the frame was taken. Shown only when NINA had reported a target and the Moon was up. |
 
 The grade is stored with the frame when it is captured and never recalculated, so changing the sensitivity later does not change what past frames show. A frame shows "—" when it was not graded: Imaging Conditions was off, the frame was archived in headless mode or by version 3.8.0 or earlier. A frame reprocessed after a settings change keeps the grade of the capture it came from.
 
@@ -196,7 +194,7 @@ Click anywhere on the scrubber, or drag along it, to move the playhead; the prev
 | Control | Description |
 |---------|-------------|
 | Previous / Next | Step back or forward one frame. |
-| Left / Right arrow keys | Step one frame once the scrubber has been clicked; Home and End jump to the first and last frame. New in the next release. |
+| Left / Right arrow keys | Step one frame once the scrubber has been clicked; Home and End jump to the first and last frame. |
 | **Play** / **Pause** | Play through the night from the playhead. Playback stops at the last frame. |
 | **1×**, **8×**, **30×** | Playback speed: how many frames each step advances. The selected speed is highlighted. |
 | Frame counter | Position in the night, e.g. "frame 1,204 / 3,880 · drag to scrub". |

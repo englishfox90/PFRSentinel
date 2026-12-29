@@ -12,7 +12,7 @@ PFR Sentinel runs on Apple-silicon Macs (M1 and later) as a regular app, `PFR Se
 
 ## Installing
 
-> **New in the next release** — not available in version 3.8.0 or earlier: the disk image window shows these steps and carries a **Read me first** file with the Terminal command.
+> Added in version v3.9.0: the disk image window shows these steps and carries a **Read me first** file with the Terminal command.
 
 1. Download `PFRSentinel-<version>-macos-arm64.dmg` from the [latest release](https://github.com/englishfox90/PFRSentinel/releases/latest).
 2. Open it. The window shows both steps: drag **PFR Sentinel** onto **Applications**.

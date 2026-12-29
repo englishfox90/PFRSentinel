@@ -6,7 +6,7 @@ The Capture Control API lets other programs on the observatory PC start and stop
 
 ## Enabling It
 
-> **New in the next release** — not available in version 3.8.0 or earlier. **Enable Capture Control API** and the **API Token** move to the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier both switches are in the **Web Server** card of the Output tab.
+> Added in version v3.9.0. **Enable Capture Control API** and the **API Token** move to the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier both switches are in the **Web Server** card of the Output tab.
 
 1. Turn on **Enable Web Server** in the **Web Server** card of the [Output Settings](Output-Settings) tab.
 2. Turn on **Enable Capture Control API** in the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab.
@@ -24,7 +24,7 @@ When control is on, the API reference served by Sentinel at `/docs` (the **Open 
 
 ## The API Token
 
-The **API Token** row shows the token masked, with three buttons. From the next release **Copy** and **Regenerate** are icon buttons beside **Show**: hover them for "Copy the token" and "Make a new token (the old one stops working)".
+The **API Token** row shows the token masked, with three buttons. **Copy** and **Regenerate** are icon buttons beside **Show**: hover them for "Copy the token" and "Make a new token (the old one stops working)".
 
 | Button | What it does |
 |--------|--------------|
@@ -76,7 +76,7 @@ The control routes live under `/capture` by default. The base path can be change
 | `POST` | `/capture/stop` | Stop capture. |
 | `GET` | `/capture` | Current capture state plus a readiness flag, without issuing a command. |
 | `POST` | `/nina/target` | Report the target your imaging rig is on, for the all-sky overlay (see [below](#post-ninatarget)). Added in version v3.7.9. |
-| `GET` | `/conditions` | Whether the sky is good enough to image, with the reasons and measurements. See [Imaging Conditions](Imaging-Conditions#reading-it-from-a-script). New in the next release. |
+| `GET` | `/conditions` | Whether the sky is good enough to image, with the reasons and measurements. See [Imaging Conditions](Imaging-Conditions#reading-it-from-a-script). |
 
 All of them need the `Authorization: Bearer <token>` header. A query string on the path is ignored on every route. A trailing slash is ignored only on the `POST` routes, so `POST /capture/start/` works but `GET /capture/` returns `404`. A `POST` to any other path returns `404`. `/nina/target` and `/conditions` are fixed paths: they do not move with `webserver_control_path`.
 
@@ -265,7 +265,7 @@ These blocks appear in `GET /capture` and in the unauthenticated `GET /status` (
 | Field | Type | Description |
 |-------|------|-------------|
 | `mode` | string | `camera`, `watch`, or `idle` (not capturing). |
-| `camera_source` | string | Which camera camera mode uses: `zwo` (a ZWO camera over USB) or `alpaca` (an [Alpaca camera](Alpaca-Camera) on the network); `null` when `mode` is `watch` or `idle`. `mode` still reads `camera` for both. New in the next release. |
+| `camera_source` | string | Which camera camera mode uses: `zwo` (a ZWO camera over USB) or `alpaca` (an [Alpaca camera](Alpaca-Camera) on the network); `null` when `mode` is `watch` or `idle`. `mode` still reads `camera` for both. |
 | `enabled` | boolean | Whether capture is enabled. Stays true while the camera is recovering. |
 | `running` | boolean | Whether capture is producing frames right now. |
 | `state` | string | `capturing`, `waiting`, `recovering`, `outside_window`, `stopped` or `error`. `waiting` is only reported in headless mode, between frames. `calibrating` appears in the API reference but is never reported. |

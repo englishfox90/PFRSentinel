@@ -1,7 +1,5 @@
 # Imaging Conditions
 
-> **New in the next release** — not available in version 3.8.0 or earlier.
-
 PFR Sentinel judges every frame it processes and decides whether the sky is good enough to image through. The NINA plugin reads that verdict so a sequence can pause when cloud rolls in and carry on when it clears. Sentinel does the judging. In NINA you choose what to do with the answer, and can add stricter limits of your own for a particular sequence; see [NINA Integration](NINA-Integration#pausing-on-bad-conditions).
 
 The verdict is worked out from readings Sentinel already takes on each frame, so it costs no extra image processing:
@@ -71,7 +69,7 @@ Every installation sees a different number of stars on a clear night. The lens, 
 
 A frame teaches it only when it is certain the sky is clear: the roof reads Open, the sun is more than 18° below the horizon, the sky classifier reads Clear, and the frame is not just sensor noise. A bright Moon washes out many stars, so the clear-sky count is learned separately for the Moon below the horizon and for each quarter of Moon brightness. A Moon that is at least half lit is also split by where it is: **low** (under about 30° above the horizon) or **high**. A bright Moon high up lights the whole sky and hides far more stars than the same Moon near the horizon, so the two keep their own figures. A thinner Moon is not split, because it changes the star count little wherever it is and every group has to collect its own clear nights. The Moon has to move about 3° past the 30° line before the group changes, so it does not flip back and forth on the line. Without a site (latitude and longitude in the weather settings) the Moon's position is not known and one figure is used for every Moon.
 
-> **New in the next release** — the split by Moon height is not available in version 3.8.0 or earlier.
+> The split by Moon height was added in version v3.9.0.
 
 What it keeps is a history of **clear nights**, not of single frames. Each night with enough clear frames (30 by default) adds one entry per Moon phase: that night's typical star count. Sentinel keeps the newest 60 such nights per Moon phase. Only a newer clear night pushes an old one out, never the calendar, so a month of bad weather or a closed roof loses nothing. A night runs from local noon to the next local noon, like the nights in the image library, so it is never split at midnight.
 
@@ -91,8 +89,6 @@ Until one night has enough clear frames for the current Moon phase, the conditio
 The learned nights start over by themselves when you change the camera, the frame size or the lens (a new all-sky calibration with a noticeably different scale). Use **Reset baseline** on the card after anything else that changes how many stars the camera sees, such as a new exposure or gain regime, or moving the camera.
 
 ## Moving to a new PC
-
-> **New in the next release** — this section describes how the files are laid out today; nothing in the app changed.
 
 Both the learned clear-sky baseline and the grade on every library frame are plain files under the app-data folder, so you can carry them to a new computer and keep what you built up instead of learning your sky again.
 
@@ -135,7 +131,7 @@ If frames stop arriving, for example because the camera disconnected, the verdic
 
 ## Sensitivity
 
-This is the one place to tune how readily imaging pauses. The NINA plugin follows the verdict these settings produce, and its own limit boxes are optional extras for a single sequence (see [NINA Integration](NINA-Integration#pausing-on-bad-conditions)). From the next release the plugin's limits also use **Pause after** and **Resume after** from here, so one odd frame does not trip them.
+This is the one place to tune how readily imaging pauses. The NINA plugin follows the verdict these settings produce, and its own limit boxes are optional extras for a single sequence (see [NINA Integration](NINA-Integration#pausing-on-bad-conditions)). The plugin's limits also use **Pause after** and **Resume after** from here, so one odd frame does not trip them.
 
 **Sensitivity** sets every threshold that decides how readily imaging pauses, in one choice:
 
@@ -179,8 +175,6 @@ The card holds the main settings (the card row for each key is given below). Eve
 | `stale_after_s` | `0` | Seconds without a frame before the verdict is stale; `0` picks it from the frame interval |
 
 ## Your target and the Moon
-
-> **New in the next release** — not available in version 3.8.0 or earlier.
 
 When the [NINA plugin](NINA-Integration) reports the target your sequence is imaging, Sentinel works out how far that target is from the Moon and shows it while the Moon is up: on the conditions panel, on the Imaging Conditions card, in the IMAGING tile's tooltip and, for past frames, in the [Image Library](Image-Library). The line turns amber when the target is close to a bright Moon. "Close" grows with the Moon's brightness: under about 20° for a thin Moon, up to 60° at full Moon.
 

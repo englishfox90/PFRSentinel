@@ -1,12 +1,12 @@
 # Timelapse
 
-The **Timelapse** tab records a video of each night from the frames PFR Sentinel captures. Every captured frame inside the recording window becomes one frame of the video, which is encoded as it goes, so there is no long render at the end of the night. Timelapse is designed for camera capture: **ZWO Camera** mode, or **Alpaca Camera** mode from the next release. When **Directory Watch** mode is selected, the tab shows the notice "Timelapse recording is only available in Camera capture mode." (In version 3.8.0 and earlier the notice ends "in Camera (ZWO) capture mode".)
+The **Timelapse** tab records a video of each night from the frames PFR Sentinel captures. Every captured frame inside the recording window becomes one frame of the video, which is encoded as it goes, so there is no long render at the end of the night. Timelapse is designed for camera capture: **ZWO Camera** mode, or **Alpaca Camera** mode. When **Directory Watch** mode is selected, the tab shows the notice "Timelapse recording is only available in Camera capture mode." (In version 3.8.0 and earlier the notice ends "in Camera (ZWO) capture mode".)
 
 Timelapse recording needs ffmpeg, a free video encoder. If ffmpeg isn't found, the tab shows an install card instead of the recording settings.
 
 The **Recording Window**, **Frame & Quality**, **Playback Speed Calculator** and **Output** cards start collapsed. Click a card's header to open it.
 
-If you use [Output Framing](Image-Processing#output-framing), the video records the framed (cropped) image, the same as your saved files. Output Framing is new in the next release.
+If you use [Output Framing](Image-Processing#output-framing), the video records the framed (cropped) image, the same as your saved files.
 
 ---
 
@@ -55,7 +55,7 @@ The **Recording Window** card sets when frames are recorded.
 | Civil | Sun 6° below the horizon. |
 | Sunset / Sunrise | Sunset and sunrise. Longest window. |
 
-The location comes from the latitude and longitude in the weather **Coordinates** row on the [Settings](Settings) tab (see [Weather Setup](Weather-Setup)). No API key is needed for this. Twilight times are worked out for your local calendar date, so the window is correct wherever you are in the world. (In version 3.7.6 and earlier, locations well west or east of Greenwich could get a wrong window: west of about UTC−5 the Civil and Sunset / Sunrise windows didn't close at dawn, and east of about UTC+8 every window ended a day late. This is fixed in the next release.)
+The location comes from the latitude and longitude in the weather **Coordinates** row on the [Settings](Settings) tab (see [Weather Setup](Weather-Setup)). No API key is needed for this. Twilight times are worked out for your local calendar date, so the window is correct wherever you are in the world. (In version 3.7.6 and earlier, locations well west or east of Greenwich could get a wrong window: west of about UTC−5 the Civil and Sunset / Sunrise windows didn't close at dawn, and east of about UTC+8 every window ended a day late. This has since been fixed.)
 
 The **Fixed Times** start and end below are used instead when:
 
@@ -144,8 +144,6 @@ The **Status** card at the bottom of the tab refreshes every 5 seconds:
 
 ### Recording window forecast
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
-
 Below the recording state, the Status card shows the recording window that is open now, or the next one to open, so you can check your settings before night falls:
 
 | Line | When it appears |
@@ -187,7 +185,5 @@ The button beside it reads **Show in folder** while recording (opens the folder 
 ---
 
 ## Using the Recording Window for Capture
-
-> **New in the next release** — not available in version 3.7.6 or earlier.
 
 **Scheduled Capture** on the [Capture Settings](Capture-Settings) tab can follow this tab's recording window. Set **Window source** to **Same as Timelapse** and choose a **Margin**, and the camera starts a little before recording begins and stops a little after it ends. You then only maintain one set of times.
