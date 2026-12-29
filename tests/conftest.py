@@ -178,6 +178,24 @@ def _allsky_buffer_dumps_in_tmp(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _allsky_overlay_not_withheld():
+    """Every test starts and ends with the all-sky overlay released.
+
+    ``discredit_policy``'s withhold flag is process-wide, and a calibration
+    service test that discredits its model leaves it set. Under pytest-xdist
+    a file's tests are split across workers, so a worker could run that test
+    and not the one after it that clears the flag; every later preview
+    render on that worker came back as the bare frame
+    (``test_image_output.py``'s burn-in tests on Linux CI, 2026-12-29).
+    """
+    from services.allsky import discredit_policy
+
+    discredit_policy.release_overlay()
+    yield
+    discredit_policy.release_overlay()
+
+
+@pytest.fixture(autouse=True)
 def _imaging_conditions_isolated(tmp_path_factory, monkeypatch):
     """A fresh imaging-conditions feed and store per test, with the learned
     star baseline kept out of the developer's real app-data: every pipeline
