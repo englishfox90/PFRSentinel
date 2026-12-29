@@ -308,7 +308,7 @@ class _MainWindowCaptureMixin(_CameraDetectMixin, _CaptureWatchdogMixin, _Alpaca
         self._on_image_processed(preview, out, extras.get('metadata') or {}, path, out)
 
     def _start_watch_mode(self):
-        from .controllers.watch_controller import WatchControllerQt
+        from ..controllers.watch_controller import WatchControllerQt
 
         if not self.watch_controller:
             self.watch_controller = WatchControllerQt(self)
