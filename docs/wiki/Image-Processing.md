@@ -8,7 +8,7 @@ A reprocessed frame is saved and sent to the web server and other outputs like a
 
 ## Processing Order
 
-In ZWO Camera mode each frame is processed in this order:
+In camera mode (ZWO or Alpaca) each frame is processed in this order:
 
 1. **Image Resize**
 2. **Auto Stretch (MTF)**
@@ -67,7 +67,7 @@ Only the outputs are cropped. The camera still captures the full sensor, and the
 
 Text, image and compass overlays are placed after the crop, so they anchor to the edges of the cropped image. The **Timestamp Overlay** is drawn before the crop, near the top-right corner of the full frame; if your box leaves that corner out, the timestamp is cut off, so use a text overlay with `{DATETIME}` instead. If you burn the [All-Sky Overlay](All-Sky-Overlay) into an output, its labels are shifted to match the crop and still line up with the sky.
 
-The crop applies in both ZWO Camera and Directory Watch modes.
+The crop applies in camera mode (ZWO or Alpaca) and in Directory Watch mode.
 
 ### Settings
 
@@ -133,7 +133,7 @@ Set up with **ASCOM safety file** and **File path** in the **Roof Safety Monitor
 
 The file is fail-safe. It only reports `OPEN` after two consecutive frames read the roof as open with at least 70% confidence. Everything else writes `CLOSED`: a closed reading, a low-confidence reading, or frames where the ML models are switched off or could not run. See [ML Models](ML-Models#ascom-safety-file-nina-integration) for the full behaviour and file format.
 
-The safety file is written in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera)), not in Directory Watch mode.
+The safety file is written in camera capture mode only (ZWO Camera or [Alpaca Camera](Alpaca-Camera)), not in Directory Watch mode.
 
 ---
 
@@ -143,7 +143,7 @@ An opt-in programme that collects anonymous training samples to help improve the
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| **Enable Data Contribution** | Off | Saves at most one sample every 30 minutes while capturing in ZWO Camera mode, up to 500 samples. |
+| **Enable Data Contribution** | Off | Saves at most one sample every 30 minutes while capturing in camera mode (ZWO or Alpaca), up to 500 samples. |
 
 ### What Is Collected
 

@@ -1,6 +1,6 @@
 # PFR Sentinel
 
-PFR Sentinel is a live camera monitoring and image overlay system designed for observatories. It captures images — from a watched directory, directly from a ZWO ASI camera, or from an ASCOM Alpaca camera on the network — applies processing, auto-stretch and overlays, then distributes the result through several outputs at once. It can also start and stop capture from a N.I.N.A. sequence, keep a browsable archive of every night, and watch the sky for meteors. Built for 24/7 unattended operation on Windows.
+PFR Sentinel is a live camera monitoring and image overlay system designed for observatories. It captures images — from a watched directory, directly from a ZWO ASI camera, or from an ASCOM Alpaca camera on the network — applies processing, auto-stretch and overlays, then distributes the result through several outputs at once. It can also start and stop capture from a N.I.N.A. sequence, keep a browsable archive of every night, and watch the sky for meteors. Built for 24/7 unattended operation on Windows, and also runs on Apple-silicon Macs.
 
 ---
 

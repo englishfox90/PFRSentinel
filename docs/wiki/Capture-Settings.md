@@ -182,7 +182,7 @@ PFR Sentinel is built to run unattended, so it tries hard to recover a camera th
 
 Details of each attempt are written to the [Logs](Logs) tab. The camera pill in the status strip reads **Reconnecting to camera…** or **Camera lost · retrying** while this happens (see [Live Monitoring](Live-Monitoring)).
 
-**When capture won't start.** In version 3.8.0 and earlier none of this applies:
+**When capture won't start** (added in version v3.9.0):
 
 - The error now says why the camera could not be opened, for example that it was detected but would not open (another program may be using it, or it is still starting up), that it did not answer, or that a different camera is at the saved position. Earlier versions only said "Failed to connect to camera".
 - A start that fails before the first frame is retried on the same growing schedule (30 seconds, 2 minutes, 5 minutes, 15 minutes, then every 30 minutes), so a PC that boots before the camera is ready still starts capturing on its own. The log shows "Camera not ready yet — retrying under auto-recovery". Click **Stop** to cancel the retries.

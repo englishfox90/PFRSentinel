@@ -12,7 +12,6 @@ ML analysis is a Beta feature and is off by default. Turn it on with **Enable ML
 
 Decides whether the roof is open or closed from the pier camera image.
 
->
 > The roof classifier is now built on DINOv2, an image model pretrained by Meta on 142 million photos, with its last layers trained on pier camera frames from several observatories. Its strength is rigs it has never seen: with a whole camera left out of training it still read that camera's frames 98.8–100% right, where the previous model fell to 78% on one of them. It looks at the image only; the context values below are no longer used for the roof. The model file is 22.5 MB and takes about 25 ms per frame.
 
 | Property | Value |
@@ -30,25 +29,17 @@ In version 3.8.0 and earlier the roof model is a small network that reads a 128x
 | Night flag | Whether it is astronomical night at your location (sun more than 18° below the horizon), from the latitude and longitude in [Weather Setup](Weather-Setup). With no location set, the PC clock between 22:00 and 05:00. |
 | Hour | Hour of day from the PC clock. |
 
-The sky classifier still uses these values; see below.
-
 ### Sky Classifier
 
 Assesses the sky. It only runs when the roof classifier reports Open, because with the roof closed the camera can't see the sky.
 
->
-> The sky classifier now reads the same DINOv2 image features the roof classifier computes, so both come from one pass over the frame and sky adds about a millisecond. On nights neither model had trained on it is right 89% of the time against 87% for the previous model, and Partly Cloudy goes from 52 to 68 of 93 test frames. With a whole camera left out of training it held 91% where the previous model fell to 72%. It looks at the image only; the context values below are no longer used. The model file is 0.8 MB.
-
-The table and context values below describe the sky classifier in version 3.8.0 and earlier.
+> The sky classifier now reads the same DINOv2 image features the roof classifier computes, so both come from one pass over the frame and sky adds about a millisecond. On nights neither model had trained on it is right 89% of the time against 87% for the previous model, and Partly Cloudy goes from 52 to 68 of 93 test frames. With a whole camera left out of training it held 91% where the previous model fell to 72%. It looks at the image only; the extra values older versions used are no longer needed. The model file is 0.8 MB.
 
 | Property | Value |
 |----------|-------|
-| Input | Frame reduced to 384x384 greyscale, plus 6 context values |
+| Input | The image features the roof classifier computed for the same frame |
 | Output | Sky condition, whether stars are visible, star density, whether the moon is visible |
-| Accuracy (sky condition) | 90.3% overall on a held-out test set of 472 frames from three cameras: Clear 95.5% (360 of 377), Partly Cloudy 55 of 79, Overcast 11 of 16; 88.7% on the 141 test frames added since the September 27, 2026 model, against 75.2% for that model (December 5, 2026 model) |
-
->
-> The sky classifier is now built on an image-recognition network pre-trained on general photographs and fine-tuned on pier camera frames, instead of a network trained from nothing. On frames neither model had seen, it is right 86% of the time against 70% for the June model, and Partly Cloudy went from 54% to 71%. The same network trained from nothing scores exactly like the June model, so the gain comes from the pre-training. It costs about 4 ms more per frame on a CPU.
+| Accuracy | Sky condition 89.2%, stars visible 94.0% and moon visible 93.1%, on 436 test frames from nights the model never trained on (December 8, 2026 model) |
 
 | Output | Values |
 |--------|--------|
@@ -57,14 +48,7 @@ The table and context values below describe the sky classifier in version 3.8.0 
 | Star density | 0.0 (none) to 1.0 (dense star field) |
 | Moon visible | Yes / No |
 
-The sky classifier uses the same four context values as the roof classifier, plus:
-
-| Context value | Description |
-|---------------|-------------|
-| Moon illumination | Current moon phase as a percentage |
-| Moon is up | Whether the moon is above the horizon at your location |
-
-"Moon is up" needs latitude and longitude in the **Weather API** card on the [Settings](Settings) tab (see [Weather Setup](Weather-Setup)). Without coordinates the model is always told the moon is down.
+In version 3.8.0 and earlier the sky classifier is a separate network that reads a 384x384 frame, the four context values listed above for the old roof model, the current moon phase, and whether the moon is up at your location (which needs latitude and longitude in [Weather Setup](Weather-Setup)). Newer versions fall back to it only if the current sky model can't be loaded.
 
 Non-square frames are centre-cropped to a square before they are reduced, so the image isn't squashed.
 
@@ -74,7 +58,6 @@ Non-square frames are centre-cropped to a square before they are reduced, so the
 
 - **Trained on three pier cameras.** Both models were trained on frames from a ZWO ASI676MC (square frames) and two community rigs with wide frames, a ZWO ASI662MC and a ZWO ASI678MC. Other cameras, lenses, fields of view and enclosures may give noticeably different results. Watch the predictions for a few nights before relying on them.
 
-  >
   > The December 5, 2026 models add the ASI662MC and ASI678MC rigs. The September model had never seen an ASI678MC and read most of its closed-roof frames as open; the new roof model gets 91 of 92 of that camera's test frames right, against 69 for the September model.
 - **Overexposure hurts roof detection.** In testing, the roof classifier's remaining errors were overexposed frames, typically bright daytime frames with the roof open. Bright moonlight on its own was not a significant cause of errors.
 - **Moonlit clear nights can read as Partly Cloudy.** Moon glow and twilight wash out the sky in a way that looks like thin cloud. Much of the training data carries the same ambiguity, so treat Partly Cloudy on a bright-moon night with caution.
@@ -139,7 +122,7 @@ The [Image Library](Image-Library) stores the roof and sky results with each fra
 
 > Added in version v3.9.0. Both settings are in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier they are in the ML Models card on Image Processing, labelled **ASCOM Safety File** and **File Path**.
 
-PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera)), not in Directory Watch mode.
+PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in camera capture mode only (ZWO Camera or [Alpaca Camera](Alpaca-Camera)), not in Directory Watch mode.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
@@ -176,7 +159,7 @@ Because the file only changes when frames are processed, it can only be as curre
 
 Added in version v3.8.0. Since version 3.9.0 it is set up in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab; in 3.8.0 it is in the ML Models card on Image Processing.
 
-PFR Sentinel can also serve the roof status as an **ASCOM Alpaca SafetyMonitor**, so any Alpaca client can use it directly: NINA (ASCOM Alpaca safety monitor), INDIGO A1 (ASCOM Alpaca Client driver), and others on Windows, macOS or Linux. No file or shared folder is needed. Like the file, it is fed in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera)). If your Alpaca camera's server also uses port 11111, see [Port 11111](Alpaca-Camera#port-11111-and-pfrs-own-safety-monitor).
+PFR Sentinel can also serve the roof status as an **ASCOM Alpaca SafetyMonitor**, so any Alpaca client can use it directly: NINA (ASCOM Alpaca safety monitor), INDIGO A1 (ASCOM Alpaca Client driver), and others on Windows, macOS or Linux. No file or shared folder is needed. Like the file, it is fed in camera capture mode only (ZWO Camera or [Alpaca Camera](Alpaca-Camera)). If your Alpaca camera's server also uses port 11111, see [Port 11111](Alpaca-Camera#port-11111-and-pfrs-own-safety-monitor).
 
 | Setting | Default | Description |
 |---------|---------|-------------|
@@ -213,9 +196,8 @@ The models ship with the application and run with ONNX Runtime. They load when y
 | ✗ Error: ... | Something went wrong while checking the models; the start of the error is shown |
 | Disabled | ML analysis is off |
 
-In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
+In camera mode (ZWO or Alpaca), ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are camera mode features.
 
->
 > If a newer model file is missing or won't load, PFR Sentinel falls back to the older model and writes a warning to the log. The sky model is also tied to the roof model it was trained with: if the two don't match, the older sky model is used. To see which models are running, look for `ML Service: Loaded roof classifier from roof_classifier_v2.onnx` (and the sky line) near the top of the log, or read `ml_models` in the [web server's](Web-Server) `/status`. `roof_classifier_v1` there means the older roof model is deciding Open or Closed, and it is less reliable on an observatory it was not trained on. If a model starts failing on frames, one warning is logged, and a line follows when it works again.
 
 Development builds can additionally save per-frame calibration data (FITS and JSON files with the model predictions) for retraining. That is a developer tool and is not part of the released application.
@@ -242,7 +224,7 @@ An opt-in programme lets you contribute anonymous training data so future models
 ### How It Works
 
 1. Turn on **Enable Data Contribution** in the **Community Data Contribution** card on the [Image Processing](Image-Processing) tab.
-2. While capturing in ZWO Camera mode, PFR Sentinel saves at most one sample every 30 minutes.
+2. While capturing in camera mode (ZWO or Alpaca), PFR Sentinel saves at most one sample every 30 minutes.
 3. Samples are stored locally in `%LOCALAPPDATA%\PFRSentinel\ml_contribution\`.
 4. When you're ready, click **Export for Upload** to create a ZIP, then **Open Upload Form** and submit it through the Google Form.
 5. After a successful upload, click **Clear** to delete the local samples.

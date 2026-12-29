@@ -46,7 +46,7 @@ If you shrink images with **Resize**, the calibration is scaled to match automat
 - **Observatory coordinates** — enter **Latitude** and **Longitude** in the **Coordinates** row of the Weather API card on the [Settings](Settings) tab (see [Weather Setup](Weather-Setup)). A city name alone is not enough: calibration and the overlay need numeric coordinates, and calibration does not run while both are zero. An API key is not required for this.
 - **An accurate PC clock** — star positions are computed from the computer's clock, so keep Windows time synchronised. A clock that is minutes off shifts every label.
 - **Clear skies** — calibration needs to see stars. Frames with too few detectable stars are skipped automatically.
-- **ZWO Camera mode for automatic calibration** — in Directory Watch mode the overlay still appears in the preview, and **Calibrate Now** and **Guided Calibration** work on the last full frame, before resize, cropping and overlays, but frames are not collected for automatic calibration and the burn-in options have no effect.
+- **Camera mode (ZWO or Alpaca) for automatic calibration** — in Directory Watch mode the overlay still appears in the preview, and **Calibrate Now** and **Guided Calibration** work on the last full frame, before resize, cropping and overlays, but frames are not collected for automatic calibration and the burn-in options have no effect.
 
 ---
 
@@ -73,7 +73,7 @@ Off by default: the overlay only shows in the app's live preview. Turn an option
 | Web server (also Image Library) | Off | Draw the overlay into the image served by the [Web Server](Web-Server) and archived to the [Image Library](Image-Library). |
 | Timelapse video | Off | Draw the overlay into frames written to the [Timelapse](Timelapse). |
 
-These options apply in ZWO Camera mode. Directory Watch mode always keeps its outputs clean.
+These options apply in camera mode (ZWO or Alpaca). Directory Watch mode always keeps its outputs clean.
 
 ---
 
@@ -114,7 +114,6 @@ RMS is the typical distance, in pixels, between where matched stars appear and w
 
 A guided calibration is rated **Preliminary** because it rests on one frame and a handful of stars, not because it is unreliable: its orientation is pinned by stars you named yourself. Automatic refinement then raises the rating as frames accumulate.
 
->
 > A fit whose star matches are no better than chance is capped at **Preliminary**, however many frames it spans. On a high-resolution camera, a wrong calibration still "matches" hundreds of stars by coincidence — any star that happens to fall within the matching distance counts — and its RMS then measures that distance rather than the sky. Every calibration now records the matching distance it was judged at and how far above chance its match count was, and a rating above Preliminary needs both to look like a real fit: an RMS well under the matching distance, and at least twice the matches chance would supply. Hover over the badge to see the reason when a rating has been capped. The guided solve itself is not judged this way — its stars are ones you identified — but the automatic refinements that later build on it are. Calibrations saved by an earlier version have neither number recorded and keep their rating until they are next refined.
 
 ### When the badge turns amber
@@ -129,7 +128,6 @@ The badge describes how well the calibration fitted **when it was saved**. It is
 
 Neither changes or deletes your calibration, and cloud causes both: a cloudy night hides the stars the check relies on. On a clear night, look at the overlay in the preview. If the constellation lines sit on their stars, nothing is needed and the badge returns to normal after the next successful refinement. If they don't, run [Guided Calibration](#guided-calibration). A calibration that still hits its bright stars never shows the caution, however many refinements are rejected.
 
->
 > Each time automatic refinement runs, the saved calibration is now also checked against the same frames the refinement used: how many stars it matches, compared with how many a wrong calibration would match by coincidence. If it comes out no better than chance in two runs in a row, the badge drops to **Preliminary — check alignment**, its tooltip shows the measurement (how many stars matched against how many chance would supply) together with the rating from when the calibration was saved, and the status line reads "matches at chance level" until a later run clears it. This check works on obstructed and moonlit skies where the bright-star check cannot reach a verdict, which is why it can appear without the "refinements rejected" trigger above. It is skipped, rather than counted against the calibration, when the frames hold too few stars to judge by (cloud, or glare from the Moon). The calibration file itself is not changed, and nothing else is saved or re-pointed: the badge shows the live verdict, the file keeps its own rating.
 
 > Added in version v3.7.9.
@@ -140,12 +138,11 @@ Neither changes or deletes your calibration, and cloud causes both: a cloudy nig
 >
 > Two changes keep this check from firing on a calibration that is fine. First, it now only looks at frames taken once the Sun is at least 15° below the horizon. In twilight the camera still picks up hundreds of points of light, but few of them are stars, so every calibration — right or wrong — scores as chance; the dev builds before this change could hide the overlay at dusk and start re-calibrating a good model, which looked like the calibration had been lost. Until there are enough dark frames the check is skipped, not counted against the calibration. Second, the bar is now lower for doubting the saved calibration than for clearing it: it is doubted only when it matches fewer than one and a half times the stars chance would supply, and cleared once it matches twice as many. A calibration scoring close to twice chance therefore no longer flips between doubted and cleared through the night, taking the overlay with it.
 
->
 > A lens model has eight unknowns, so a fit over only a handful of stars can report a flattering RMS while being badly wrong. Automatic calibration now needs at least 8 matched stars to succeed at all, and a saved model below that is rated **Not calibrated** so a better one can replace it. Guided Calibration is unaffected — the stars there are ones you identified yourself, and five is enough.
 
 ### Automatic calibration
 
-With the overlay enabled and capture running in ZWO Camera mode, calibration runs in the background:
+With the overlay enabled and capture running in camera mode (ZWO or Alpaca), calibration runs in the background:
 
 - **No calibration yet** — PFR Sentinel tries a quick single-frame calibration (at most once every 3 minutes), so clear, unobstructed skies get an overlay straight away. At the same time it collects star detections, and once it has at least 15 usable frames spanning 35 minutes or more it attempts a multi-frame calibration. The long wait is deliberate: a fisheye pointed near the zenith looks almost the same at many rotations, and only watching the sky turn over time reliably pins down the true orientation.
 - **Refining an existing calibration** — once 3 or more frames spanning at least 5 minutes have been collected, the model is refined against them, no more often than every 2 minutes. If refinements keep failing, the wait between attempts doubles each time, up to 30 minutes.
@@ -157,7 +154,6 @@ A refined model only replaces the current one if it is actually better: it must 
 >
 > The quick single-frame calibration is now judged against chance the same way a multi-frame one is (see [Quality levels](#quality-levels)). Before, a single frame only had to match 8 stars and land on 5 of the 12 brightest, and on a high-resolution camera a wrong orientation can do that by coincidence: on the reference camera, on a partly cloudy night, a fit that matched 10 stars with an RMS that measured its own matching distance rather than the sky was saved as Preliminary and drew Polaris at the wrong edge of the frame for most of a day. Such a fit is now rejected outright — the log names the numbers (stars matched against how many chance would supply, and the matching distance) — and PFR Sentinel keeps collecting frames for a multi-frame calibration instead. A single-frame fit that passes records the same two numbers as a multi-frame one, so its badge tooltip can show them. Guided Calibration is unaffected: its stars are ones you identified.
 
->
 > A calibration from scratch — the first one, or a fresh attempt after repeated rejections — now searches differently. It takes three frames spread across the night (hours apart when they exist), so a wrong orientation cannot line up with stars that have since moved, and it no longer assumes the lens scale from the bright disc in the image, which on a rig with equipment around the edge is not the true horizon: several plate scales are tried and the arrangement of the stars decides. When the celestial pole has been measured from the stars' motion, it narrows the search and every result is checked against it. If two quite different solutions both fit the night's frames, neither is trusted and PFR Sentinel waits for more sky rather than picking one. On the reference camera, a night whose every from-scratch attempt had been rejected now calibrates in about a minute at the library's reduced size; at the sensor's full size a from-scratch calibration takes several minutes, and it only runs when there is no calibration or the current one keeps being rejected.
 
 ### Why an automatic calibration may be rejected
@@ -176,13 +172,10 @@ If a **Calibrate Now** result disagrees with the measured pole, it is not saved 
 
 If refinements are rejected three times in a row, PFR Sentinel first checks whether the current calibration still lines up with the bright stars in recent frames. If it does, the calibration is kept. If not, it tries a fresh calibration from scratch.
 
->
 > Because the current calibration has just failed that same bright-star check, a fresh result that also lines up with the bright stars replaces it outright, whatever the RMS says — a model that cannot find the bright stars does not get to veto one that can on a flattering-but-meaningless residual. (This override does not apply to a Guided Calibration; see [Guided calibration is trusted over automatic calibration](#guided-calibration-is-trusted-over-automatic-calibration).) Short of that, a fresh result still only replaces the current calibration when the pole check or a trusted calibration backs it up, or when it is clearly better — at least 15% lower RMS with at least as many matched stars. A near-identical score is not enough to swap one orientation for another.
 
->
 > Two of those rules have tightened. First, when a fresh result is backed by the pole check or a trusted calibration, it must also stand on its own numbers before it can skip the RMS comparison: an RMS well under the matching distance it was judged at, and at least twice the matches chance would supply. A measured pole can be a light on the pier rather than Polaris, and on its own that must not be enough to install a calibration whose matches are coincidences. A result that fails this is held to the normal comparison instead. Second, a current calibration that has matched the stars no better than chance in two runs in a row (see [When the badge turns amber](#when-the-badge-turns-amber)) is treated like one that missed the bright stars: a fresh result that passes both checks replaces it outright, whatever the RMS says. A Guided Calibration is still never replaced this way.
 
->
 > A fresh from-scratch attempt is expensive, so if it keeps getting rejected, PFR Sentinel waits longer before trying again each time (10, then 20, then 40, then 80 minutes). After four rejections in a row it stops trying and the status line reads **"Auto-calibration paused: 4 re-calibrations rejected — run Guided Calibration (All-Sky settings)"**. This means the current view can't be worked out automatically — most often a heavily obstructed, tilted, or hazy sky — and [Guided Calibration](#guided-calibration) is the way forward: it only needs you to identify a few stars by hand. Regular refinement of an existing calibration is unaffected and keeps running. The pause lifts on its own after about 12 hours, so a fresh attempt is made on a later night even if you don't act on it.
 
 ### Guided calibration is trusted over automatic calibration
@@ -432,7 +425,7 @@ In version 3.7.6 and earlier, each frame is labelled from scratch, so labels nea
 
 In version 3.7.7, open sky is combined over only 3 frames, and "open sky" is judged against fixed brightness levels. That absorbs one odd frame but not an exposure change, which lasts many: when auto-exposure steps, dusk fades, or you change the exposure yourself, the area treated as open sky shrinks, and the constellation lines and labels over the lost area disappear until the frames settle — or for good, if the frames stay darker. Now:
 
-- Open sky is combined over the last **15 frames** (about 7 minutes at 30-second exposures), and the last good result is kept for up to 15 frames when too few stars are detected. Labels ride through an exposure change instead of following it. A lasting change, such as a telescope parked across the view, is still picked up, after about 8 frames (about 12 now, see [Labels that come and go through the night](#labels-that-come-and-go-through-the-night)).
+- Open sky is combined over the last **15 frames** (about 7 minutes at 30-second exposures), and the last good result is kept for up to 15 frames when too few stars are detected. Labels ride through an exposure change instead of following it. A lasting change, such as a telescope parked across the view, is still picked up, after about 12 frames (see [Labels that come and go through the night](#labels-that-come-and-go-through-the-night)).
 - Open sky is judged against **each frame's own sky brightness**, so a darker or brighter frame of the same sky gives the same result.
 - The combined result is **never thrown away** for lack of stars. After 15 frames without a usable view it is set aside and the [equipment map](#equipment-avoidance) takes over; the first good frame afterwards starts afresh rather than being outvoted by old frames. In 3.7.7, a long run of starless frames wiped the result and labels were placed from the raw image brightness instead.
 - Frames with only **3 to 9 detected stars** still count: they mark the sky around their stars as open and say nothing about the rest. In 3.7.7 such frames were ignored entirely.

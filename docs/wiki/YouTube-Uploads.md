@@ -162,7 +162,7 @@ Click **Show advanced settings** in the card to change how videos appear on YouT
 |---------|---------|-------------|
 | **Privacy** | Private | **Private**, **Unlisted** or **Public**. Private is safest for first tests and for unverified apps. |
 | **Title** | `PFR Sentinel Timelapse {date}` | Video title. Supports the placeholders below. |
-| **Description** | `All-sky timelapse recorded by PFR Sentinel.` | Video description. Supports the same placeholders. This default has changed, see [Night statistics](#night-statistics). |
+| **Description** | Three short lines: the date, the recording length and a summary of the night | Video description. Supports the same placeholders. The default text is shown under [Night statistics](#night-statistics). |
 | **Tags** | `astronomy, allsky, timelapse` | Comma-separated tags. Duplicates are removed, ignoring upper and lower case. |
 
 | Placeholder | Replaced with |

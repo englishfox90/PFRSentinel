@@ -7,7 +7,7 @@
 ## Creating a Bundle
 
 1. Open the [Logs](Logs) tab.
-2. If you are reporting an image problem in camera mode (ZWO, or Alpaca), leave capture running so the bundle can include a fresh frame.
+2. If you are reporting an image problem in camera mode (ZWO or Alpaca), leave capture running so the bundle can include a fresh frame.
 3. Click **Export Diagnostics**.
 
 While the export runs, the button reads **Exporting…** and a status line below the controls shows progress:
@@ -47,8 +47,8 @@ If capture is not running, the most recent frame captured since the app was star
 |------|----------|
 | `logs/` | Application log files changed in the last 3 days (see [Logs](Logs)). |
 | `config.redacted.json` | All of your settings, with sensitive values replaced by `<redacted>` (see below). |
-| `frames/raw_..._bayer.npy` or `frames/raw_..._bayer.fits` | ZWO camera mode only. The raw sensor data exactly as read from the camera: not debayered, stretched, or scaled. |
-| `frames/raw_..._unprocessed.png` | ZWO camera mode: the full frame after debayering and white balance, but before stretch, resize, cropping, and overlays. Directory watch mode: the last full frame after auto-stretch, but before resize, cropping, and overlays (there is no raw sensor data in watch mode). |
+| `frames/raw_..._bayer.npy` or `frames/raw_..._bayer.fits` | Camera mode only (ZWO or Alpaca). The raw sensor data exactly as read from the camera: not debayered, stretched, or scaled. |
+| `frames/raw_..._unprocessed.png` | Camera mode (ZWO or Alpaca): the full frame after debayering and white balance, but before stretch, resize, cropping, and overlays. Directory watch mode: the last full frame after auto-stretch, but before resize, cropping, and overlays (there is no raw sensor data in watch mode). |
 | `frames/raw_..._metadata.json` | The frame's metadata: exposure, gain, temperature, image statistics, white balance settings, and similar values. |
 | `frames/latest_output.jpg` (or `.png`) | The most recent finished output image, i.e. the image you may be reporting a problem with. If **Output Framing** is on, this is the cropped image. |
 | `allsky/allsky_calibration.json` | Your current all-sky lens calibration, if one exists. |

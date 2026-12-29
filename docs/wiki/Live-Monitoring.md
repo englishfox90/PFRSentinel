@@ -137,7 +137,7 @@ The message clears as soon as a new frame arrives.
 
 The **Histogram** card plots the red, green, and blue channels of the latest frame, measured before the stretch is applied, so it reflects what the camera actually recorded.
 
-In camera mode (ZWO, or Alpaca) with auto-exposure turned on, two extra markers are drawn:
+In camera mode (ZWO or Alpaca) with auto-exposure turned on, two extra markers are drawn:
 
 | Marker | Meaning |
 |--------|---------|

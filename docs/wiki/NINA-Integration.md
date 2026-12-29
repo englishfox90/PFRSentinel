@@ -185,7 +185,7 @@ The marker is only drawn when the all-sky overlay is turned on and the lens is c
 
 ## Setup
 
-> Added in version v3.9.0. Capture control and the NINA plugin card move to the **NINA & ASCOM** tab. In 3.8.0 and earlier both are on the **Output** tab, under and below the **Web Server** card.
+> Added in version v3.9.0. Capture control and the NINA plugin card moved to the **NINA & ASCOM** tab. In 3.8.0 and earlier both are on the **Output** tab, under and below the **Web Server** card.
 
 1. In Sentinel, open the **Output** tab. In the **Web Server** card, turn on **Enable Web Server**.
 2. Open the **NINA & ASCOM** tab (under **Automation** in the sidebar).

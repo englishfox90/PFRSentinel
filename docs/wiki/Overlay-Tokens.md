@@ -17,7 +17,7 @@ Tokens are placeholders in curly braces, such as `{EXPOSURE}`, that are replaced
 
 ## Camera Tokens
 
-In ZWO Camera mode these come from the camera for every frame. In Directory Watch mode, see [Directory Watch Mode](#directory-watch-mode) below.
+In camera mode (ZWO or Alpaca) these come from the camera for every frame. In Directory Watch mode, see [Directory Watch Mode](#directory-watch-mode) below.
 
 | Token | Description | Example |
 |-------|-------------|---------|
@@ -49,7 +49,7 @@ The temperature tokens show `N/A` if the camera doesn't report a temperature.
 
 ## Image Statistics Tokens
 
-Calculated from the captured frame (0–255 scale) before stretching and other processing. ZWO Camera mode only.
+Calculated from the captured frame (0–255 scale) before stretching and other processing. Camera mode only (ZWO or Alpaca).
 
 | Token | Description | Example |
 |-------|-------------|---------|
@@ -142,7 +142,7 @@ Capture Area Size = 3840 * 2160
 - `{RES}` is built from a **Capture Area Size** line, and `{TEMP}` is copied from **Temperature**.
 - `{FILENAME}` is the image file name, `{SESSION}` is the name of the folder containing the image, and `{DATETIME}` is the time the overlay was drawn.
 - Image statistics tokens are not calculated in this mode and show `?`.
-- Weather, ML and star detection tokens work the same as in ZWO Camera mode.
+- Weather, ML and star detection tokens work the same as in camera mode.
 
 Anything missing from the sidecar file shows `?`.
 
@@ -150,7 +150,7 @@ Anything missing from the sidecar file shows `?`.
 
 ## Token Availability by Mode
 
-| Token Group | ZWO Camera | Directory Watch | Additional Requirement |
+| Token Group | Camera (ZWO or Alpaca) | Directory Watch | Additional Requirement |
 |-------------|:-:|:-:|---|
 | Camera | Yes | From sidecar file | — |
 | Image Statistics | Yes | No | — |

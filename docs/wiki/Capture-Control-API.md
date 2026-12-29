@@ -6,7 +6,7 @@ The Capture Control API lets other programs on the observatory PC start and stop
 
 ## Enabling It
 
-> Added in version v3.9.0. **Enable Capture Control API** and the **API Token** move to the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier both switches are in the **Web Server** card of the Output tab.
+> Added in version v3.9.0. **Enable Capture Control API** and the **API Token** moved to the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier both switches are in the **Web Server** card of the Output tab.
 
 1. Turn on **Enable Web Server** in the **Web Server** card of the [Output Settings](Output-Settings) tab.
 2. Turn on **Enable Capture Control API** in the **Control API** card of the [NINA & ASCOM](NINA-and-ASCOM) tab.
