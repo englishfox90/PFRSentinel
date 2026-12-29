@@ -231,6 +231,7 @@ def memory_report_files(work_dir: str) -> Dict[str, str]:
             'system_ram_mb': _mb(system_memory_mb()),
             'os': os_properties(),
             'frames': frame_summary(frames),
+            'openblas_threads': os.environ.get('OPENBLAS_NUM_THREADS'),
         }
         if sys.platform == 'darwin':
             from .macos_malloc_env import status_line

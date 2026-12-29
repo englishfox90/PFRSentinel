@@ -181,9 +181,17 @@ PFR Sentinel is built to run unattended, so it tries hard to recover a camera th
 
 - **Capture errors** — the camera is disconnected, and after a short pause to let the USB bus settle, it reconnects. This is tried up to five times.
 - **Still unreachable** — PFR Sentinel keeps retrying at growing intervals (5 minutes, 15 minutes, then hourly) instead of giving up. It reports once that the camera is unreachable, and again when capture recovers.
+- **Camera reopens but no exposure completes** — new in the next release. Failures are now counted until a frame actually arrives, not just until the camera reopens. After five in a row, PFR Sentinel switches the camera's USB device off and on once (Windows, Administrator rights required; the log says so if it can't), tries again, and if frames still don't arrive falls back to the growing retry intervals above with a single "Camera unreachable" report. In version 3.8.0 and earlier such a camera was reconnected every minute or two all night, with an error each time.
 - **Camera stuck in the SDK** — PFR Sentinel tries a USB reset (Administrator rights required). If that doesn't clear it, the app can restart itself to load a fresh copy of the SDK. It only does this inside the **Fixed times** capture window (or at any time in **Always capture** mode), only after at least one successful frame this session, and no more than three times an hour.
 
 Details of each attempt are written to the [Logs](Logs) tab. From the next release, the camera pill in the status strip reads **Reconnecting to camera…** or **Camera lost · retrying** while this happens (see [Live Monitoring](Live-Monitoring)).
+
+**When capture won't start.** New in the next release — not available in version 3.8.0 or earlier:
+
+- The error now says why the camera could not be opened, for example that it was detected but would not open (another program may be using it, or it is still starting up), that it did not answer, or that a different camera is at the saved position. Earlier versions only said "Failed to connect to camera".
+- A start that fails before the first frame is retried on the same growing schedule (30 seconds, 2 minutes, 5 minutes, 15 minutes, then every 30 minutes), so a PC that boots before the camera is ready still starts capturing on its own. The log shows "Camera not ready yet — retrying under auto-recovery". Click **Stop** to cancel the retries.
+- Two problems are not retried, because only you can fix them: the ZWO SDK library is missing, or several cameras are connected and none is selected.
+- The camera pill in the status strip says what is really happening: **Connecting to camera…** while the camera is being opened, and **Camera not connected · retrying** while a failed start waits for its next attempt. Earlier versions showed "Capturing · frame 0" with no camera open. When a start fails and will not be retried, the window goes back to **Start** on its own, and the pill reads **Camera not connected** instead of "Connected · idle" until a start succeeds.
 
 If you click **Stop** and then **Start** while the old capture is still letting go of the camera, Start waits briefly, and if it still hasn't finished shows "The previous capture is still shutting down; try Start again in a few seconds". New in the next release.
 

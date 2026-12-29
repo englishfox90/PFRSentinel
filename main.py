@@ -21,6 +21,11 @@ import traceback
 project_root = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, project_root)
 
+# Before anything loads numpy: on Windows, OpenBLAS commits a buffer per CPU
+# thread on load (1.5 GB on a 48-thread PC, issue #191).
+from services.blas_threads import limit_blas_threads  # noqa: E402
+limit_blas_threads()
+
 
 def _apply_macos_malloc_env():
     """Re-exec with libmalloc's large-block cache off (macOS, issue #191).

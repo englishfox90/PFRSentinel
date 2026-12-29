@@ -32,6 +32,12 @@ class CameraConfigurationError(CameraError):
     """The device rejected a setting or reported an unusable configuration."""
 
 
+class CameraSetupError(CameraError):
+    """Capture cannot start until the user changes a setting (no SDK library,
+    no camera selected on a multi-camera rig). Retrying on a timer would never
+    succeed, so a failed start with this cause is not retried."""
+
+
 class FrameSkipped(CameraError):
     """This frame could not be taken or kept, but the camera is fine.
 
@@ -48,4 +54,5 @@ __all__ = [
     "CameraTimeoutError",
     "ExposureStalledError",
     "CameraConfigurationError",
+    "CameraSetupError",
 ]

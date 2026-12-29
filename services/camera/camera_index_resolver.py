@@ -18,6 +18,7 @@ from typing import List, Tuple
 from services.logger import app_logger
 from services.zwo_sdk_library import library_name, missing_library_help, resolve_library_path
 from .camera_utils import clean_camera_name, call_with_timeout, SDKTimeoutError
+from .errors import CameraSetupError
 
 
 def _list_camera_names(sdk_path: str) -> List[Tuple[int, str]]:
@@ -28,7 +29,7 @@ def _list_camera_names(sdk_path: str) -> List[Tuple[int, str]]:
     if not sdk_path:
         for line in missing_library_help():
             app_logger.error(line)
-        raise Exception(f"ZWO SDK ({library_name()}) not found — see the log for the folders searched.")
+        raise CameraSetupError(f"ZWO SDK ({library_name()}) not found — see the log for the folders searched.")
     try:
         asi.init(sdk_path)
     except Exception as e:
@@ -80,7 +81,7 @@ def resolve_camera_index(config, sdk_path: str, camera_name: str, saved_index: i
             config.save()
             return idx
         available = ", ".join(f"[{i}] {n}" for i, n in fresh)
-        raise Exception(
+        raise CameraSetupError(
             f"No camera selected and {len(fresh)} cameras present ({available}). "
             "Refusing to guess — select the correct camera on the Capture tab."
         )
