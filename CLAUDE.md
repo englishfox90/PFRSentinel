@@ -398,6 +398,7 @@ under the heading; the tag-time agent removes those notes once the feature ships
 | `test_timelapse_status_card.py` | 5 | `TimelapseStatusCard` — session line, projected window line, open-video button (offscreen Qt) |
 | `test_output_crop_card.py` | 25 | `OutputCropCard` / `CropBoxEditor` / `OutputCropController` — drag/resize/spin clamping, config round-trip, thumbnail cap + active gating, Fit-to-sky (offscreen Qt) |
 | `test_watch_controller_crop.py` | 7 | `WatchControllerQt` — the output crop on `img.info` reaches the all-sky preview renderer; `extras` forwarded on `image_processed`; the processor's own metadata (cached gate verdict included) is what the renderer gets, so a suppressed frame is never drawn |
+| `test_watch_mode_start.py` | 3 | main window `_start_watch_mode` — Directory Watch starts through the real method and a dropped file reaches the main window on the GUI thread (the function-level import named a package that does not exist), a missing directory is refused; every internal import in `services` / `ui` / `ml`, function-level ones included, names a module that exists (offscreen Qt) |
 | `test_watch_crop_cache.py` | 3 | `_on_watch_image_processed` — watch mode caches the pre-resize clean frame for Calibrate Now, not the cropped output |
 | `test_watcher.py` | 2 | `ImageFileHandler` — `process_image` extras reach the callback |
 | `test_headless_runner_crop.py` | 3 | `HeadlessRunner._process_and_save` — output crop after resize, before overlays |
