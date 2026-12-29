@@ -90,6 +90,30 @@ Until one night has enough clear frames for the current Moon phase, the conditio
 
 The learned nights start over by themselves when you change the camera, the frame size or the lens (a new all-sky calibration with a noticeably different scale). Use **Reset baseline** on the card after anything else that changes how many stars the camera sees, such as a new exposure or gain regime, or moving the camera.
 
+## Moving to a new PC
+
+> **New in the next release** — this section describes how the files are laid out today; nothing in the app changed.
+
+Both the learned clear-sky baseline and the grade on every library frame are plain files under the app-data folder, so you can carry them to a new computer and keep what you built up instead of learning your sky again.
+
+| What | Where (inside the app-data folder) |
+|---|---|
+| The grade of every frame, and the frames themselves | `Library/` (the `library.db` index plus the dated folders) |
+| Your clear-sky baseline (the learned nights and the sharpness figure) | `imaging_conditions/star_baseline.json` |
+| The recent pauses and resumes shown on Live Monitoring | `imaging_conditions/events.json` (kept for 24 hours, so only worth copying if you move straight away) |
+| Your thresholds and Sensitivity preset | `config.json` |
+
+The app-data folder is `%LOCALAPPDATA%\PFRSentinel` on Windows, `~/Library/Application Support/PFRSentinel` on macOS and `~/.local/share/PFRSentinel` on Linux.
+
+1. Close PFR Sentinel on both computers, so nothing is written while you copy.
+2. Copy `Library/` and `imaging_conditions/` to the same place on the new computer. Do it before the new install captures its first frame. Copy `library.db` and the dated folders together: the database holds the grades, the folders hold the images.
+3. Copy `config.json` too if you want your thresholds. Then check the settings tied to the old computer (watch and output folders, the ZWO SDK path).
+4. Start PFR Sentinel and open the Imaging Conditions card. If the baseline came across, it reads ready with the number of clear nights, not learning.
+
+The baseline is stamped with the camera, the frame size and the lens. If any of them differs on the new setup, Sentinel drops the stored nights and learns again, because star counts from a different setup cannot be compared. The same camera, frame size and lens keeps it.
+
+The all-sky calibration (`allsky_calibration.json`) is separate. It describes the physical lens and its orientation, so copy it only if the camera and lens are the same rig and have not moved. Otherwise calibrate again.
+
 ## When imaging is paused
 
 A frame counts as **bad** when any of these is true:
