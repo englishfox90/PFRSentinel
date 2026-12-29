@@ -5,9 +5,9 @@
 [![PFR Sentinel Discord](https://img.shields.io/badge/Discord-PFR%20Sentinel-%235865F2.svg?logo=discord&logoColor=white)](https://discord.gg/ED4KFAPevz)
 [![My Discord (702660989438656592)](https://img.shields.io/badge/My-Discord-%235865F2.svg)](https://discord.com/users/702660989438656592)
 
-A modern astrophotography application with a Fluent Design UI (PySide6 + qfluentwidgets) that watches directories for new images or captures directly from ZWO ASI cameras or ASCOM Alpaca cameras on the network, adding customizable metadata overlays with weather data and serving output through multiple channels.
+A modern astrophotography application with a Fluent Design UI (PySide6 + qfluentwidgets) that watches a folder for new images or captures directly from ZWO ASI cameras or ASCOM Alpaca cameras on the network, adding customizable metadata overlays with weather data and serving output through multiple channels.
 
-**Current Version:** 3.8.0
+**[Download the latest release](https://github.com/englishfox90/PFRSentinel/releases/latest)** for Windows or Apple-silicon Macs. Free and open source.
 
 The user guide is the [project wiki](https://github.com/englishfox90/PFRSentinel/wiki) (source in `docs/wiki/`).
 
@@ -16,9 +16,9 @@ The user guide is the [project wiki](https://github.com/englishfox90/PFRSentinel
 ## Key Features
 
 ### Capture Modes
-- **Directory Watch Mode**: Monitor folders for new images from any camera/software
+- **Directory Watch Mode**: Monitor a folder for new JPEG or PNG images from any capture software
 - **ZWO Camera Mode**: Direct capture from ZWO ASI cameras with auto-exposure and debayering
-- **Alpaca Camera Mode** (next release): Capture from any camera served by an ASCOM Alpaca server (for example ASCOM Remote), with Discover and Test Connection
+- **Alpaca Camera Mode**: Capture from any camera served by an ASCOM Alpaca server (for example ASCOM Remote), with Discover and Test Connection
 
 ### Output Modes (can run simultaneously)
 - **File Output**: Save processed images to disk
@@ -26,16 +26,23 @@ The user guide is the [project wiki](https://github.com/englishfox90/PFRSentinel
 - **Discord Integration**: Periodic image posts with weather data embeds
 
 ### NINA & ASCOM
-- **NINA plugin**: live pier-camera panel and Start/Stop Sentinel Capture sequencer instructions; from the next release (plugin 1.3.0.0) also a trigger and a loop condition that pause or end imaging when the sky turns bad
-- **Imaging conditions** (next release): a per-frame "good enough to image?" verdict at `GET /conditions`, learned against your own clear sky
-- **Roof safety**: the ML roof state as an ASCOM Alpaca SafetyMonitor and as a file for NINA's GenericFile safety monitor
-- All of these are set up on the **NINA & ASCOM** page (next release; on the Output and Image Processing pages in 3.8.0)
+- **NINA plugin**: live pier-camera panel, Start/Stop Sentinel Capture sequencer instructions, and a trigger and a loop condition that pause or end imaging when the sky turns bad
+- **Imaging conditions**: a per-frame "good enough to image?" verdict, learned against your own clear sky, which the plugin uses and other clients can read at `GET /conditions` with the API token
+- **Roof safety**: the ML roof state (or the imaging-conditions verdict) as an ASCOM Alpaca SafetyMonitor, and the roof state as a file for NINA's GenericFile safety monitor
+- All of these are set up on the **NINA & ASCOM** page
 
 ### Processing
 - Auto-stretch (MAD-based histogram stretching)
 - Customizable text overlays with metadata tokens
 - Weather data integration (OpenWeatherMap)
 - Resize and format options (PNG/JPEG)
+- Roof open/closed and sky classification, run locally on your own computer
+
+### All-Sky, Timelapse and Library
+- **All-sky overlay**: constellations, stars, deep-sky objects and planets labelled on fisheye frames, with automatic and guided lens calibration
+- **Timelapse**: a video of each night, with optional YouTube upload (camera modes only)
+- **Meteor tracker** (beta): finds meteor trails and keeps thumbnails for review (camera modes only)
+- **Image Library**: scrub back through recent nights, with roof, sky and imaging conditions
 
 ### User Interface
 - Modern Fluent Design UI (Windows 11 styling)
@@ -47,11 +54,22 @@ The user guide is the [project wiki](https://github.com/englishfox90/PFRSentinel
 
 ## Installation
 
-### Windows Installer (Recommended)
+### Windows
 
-Download `PFRSentinel_Setup.exe` from the `releases/` folder and run it.
+Download `PFR.Sentinel-<version>-setup.exe` from the [latest release](https://github.com/englishfox90/PFRSentinel/releases/latest) and run it.
 
-**Self-contained** - includes Python runtime, all dependencies, and ZWO ASI SDK.
+### macOS (Apple silicon)
+
+1. Download `PFRSentinel-<version>-macos-arm64.dmg` from the [latest release](https://github.com/englishfox90/PFRSentinel/releases/latest), open it and drag **PFR Sentinel** onto **Applications**.
+2. The app isn't notarized by Apple, so run this once in Terminal after each download. It clears the download flag from this app only:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/PFR Sentinel.app"
+   ```
+
+See [PFR Sentinel on macOS](https://github.com/englishfox90/PFRSentinel/wiki/macOS) for what differs from Windows.
+
+Both downloads include the Python runtime, the app's Python dependencies and the ZWO ASI SDK.
 
 **Optional:**
 - **ffmpeg** - Needed for timelapse recording
@@ -59,8 +77,10 @@ Download `PFRSentinel_Setup.exe` from the `releases/` folder and run it.
 
 ### Running from Source
 
+Needs Python 3.13. These commands are for Windows:
+
 ```powershell
-git clone <repository-url>
+git clone https://github.com/englishfox90/PFRSentinel.git
 cd PFRSentinel
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -75,7 +95,7 @@ python main.py
 1. **Choose Capture Mode** (Capture page):
    - **Directory Watch**: Select folder to monitor for new images
    - **ZWO Camera**: Click "Detect", configure exposure/gain
-   - **Alpaca Camera** (next release): Click "Discover" or type the server's host, then "Test Connection"
+   - **Alpaca Camera**: Click "Discover" or type the server's host, then "Test Connection"
 
 2. **Configure Outputs** (Output page):
    - Enable desired outputs (File, Web, Discord)
@@ -87,7 +107,7 @@ python main.py
 4. **Monitor** (Live Monitoring page):
    - View live preview, histogram, and recent logs
 
-5. **Connect NINA** (NINA & ASCOM page, next release):
+5. **Connect NINA** (NINA & ASCOM page, Windows only):
    - Install the NINA plugin and turn on the Capture Control API
 
 ---
@@ -173,6 +193,8 @@ Logs in the `logs` folder beside it (7-day rotation)
 .\build_sentinel.bat           # Build executable
 .\build_sentinel_installer.bat # Build installer
 ```
+
+On an Apple-silicon Mac, `./build_sentinel_macos.sh` builds the app and its `.dmg`.
 
 ---
 
