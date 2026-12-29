@@ -24,8 +24,6 @@ The overlay is drawn on a copy of the processed frame. Your clean image is never
 
 ### When the overlay is drawn
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
-
 The overlay, automatic calibration and star detection only run on frames that can plausibly show a night sky. Each frame is checked, in this order, and the first check that fails switches them off for that frame:
 
 - **The sun must be below civil twilight** (6 degrees below the horizon). This check needs your latitude and longitude; without them it is skipped.
@@ -39,7 +37,7 @@ Both floors are on the **When the overlay is drawn** card of the All-Sky page, a
 
 The stars check governs the overlay, calibration and star detection only. Meteor detection, roof change notifications, the timelapse roof mode and the ASCOM safety file keep following the roof classifier alone: "no stars" is not "roof closed".
 
-If you shrink images with **Resize**, the calibration is scaled to match automatically. If you crop your outputs with **Output Framing** on the [Image Processing](Image-Processing#output-framing) tab (new in the next release), the calibration is scaled and then shifted to match the cropped image, so a burned-in overlay still lines up with the sky; calibration itself keeps using the full frame. If the image has been cropped to a different shape some other way, the overlay is skipped rather than drawn in the wrong place.
+If you shrink images with **Resize**, the calibration is scaled to match automatically. If you crop your outputs with **Output Framing** on the [Image Processing](Image-Processing#output-framing) tab, the calibration is scaled and then shifted to match the cropped image, so a burned-in overlay still lines up with the sky; calibration itself keeps using the full frame. If the image has been cropped to a different shape some other way, the overlay is skipped rather than drawn in the wrong place.
 
 ---
 
@@ -48,7 +46,7 @@ If you shrink images with **Resize**, the calibration is scaled to match automat
 - **Observatory coordinates** — enter **Latitude** and **Longitude** in the **Coordinates** row of the Weather API card on the [Settings](Settings) tab (see [Weather Setup](Weather-Setup)). A city name alone is not enough: calibration and the overlay need numeric coordinates, and calibration does not run while both are zero. An API key is not required for this.
 - **An accurate PC clock** — star positions are computed from the computer's clock, so keep Windows time synchronised. A clock that is minutes off shifts every label.
 - **Clear skies** — calibration needs to see stars. Frames with too few detectable stars are skipped automatically.
-- **ZWO Camera mode for automatic calibration** — in Directory Watch mode the overlay still appears in the preview, and **Calibrate Now** and **Guided Calibration** work on the last full frame, before resize, cropping and overlays, but frames are not collected for automatic calibration and the burn-in options have no effect.
+- **Camera mode (ZWO or Alpaca) for automatic calibration** — in Directory Watch mode the overlay still appears in the preview, and **Calibrate Now** and **Guided Calibration** work on the last full frame, before resize, cropping and overlays, but frames are not collected for automatic calibration and the burn-in options have no effect.
 
 ---
 
@@ -75,7 +73,7 @@ Off by default: the overlay only shows in the app's live preview. Turn an option
 | Web server (also Image Library) | Off | Draw the overlay into the image served by the [Web Server](Web-Server) and archived to the [Image Library](Image-Library). |
 | Timelapse video | Off | Draw the overlay into frames written to the [Timelapse](Timelapse). |
 
-These options apply in ZWO Camera mode. Directory Watch mode always keeps its outputs clean.
+These options apply in camera mode (ZWO or Alpaca). Directory Watch mode always keeps its outputs clean.
 
 ---
 
@@ -116,13 +114,9 @@ RMS is the typical distance, in pixels, between where matched stars appear and w
 
 A guided calibration is rated **Preliminary** because it rests on one frame and a handful of stars, not because it is unreliable: its orientation is pinned by stars you named yourself. Automatic refinement then raises the rating as frames accumulate.
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
 > A fit whose star matches are no better than chance is capped at **Preliminary**, however many frames it spans. On a high-resolution camera, a wrong calibration still "matches" hundreds of stars by coincidence — any star that happens to fall within the matching distance counts — and its RMS then measures that distance rather than the sky. Every calibration now records the matching distance it was judged at and how far above chance its match count was, and a rating above Preliminary needs both to look like a real fit: an RMS well under the matching distance, and at least twice the matches chance would supply. Hover over the badge to see the reason when a rating has been capped. The guided solve itself is not judged this way — its stars are ones you identified — but the automatic refinements that later build on it are. Calibrations saved by an earlier version have neither number recorded and keep their rating until they are next refined.
 
 ### When the badge turns amber
-
-> **New in the next release** — not available in version 3.7.7 or earlier.
 
 The badge describes how well the calibration fitted **when it was saved**. It is not re-measured every frame, so on its own it cannot tell you the overlay still lines up tonight. PFR Sentinel now says so when it has reason to doubt it: the badge turns amber, gains a suffix, and an explanation appears under the status line.
 
@@ -134,8 +128,6 @@ The badge describes how well the calibration fitted **when it was saved**. It is
 
 Neither changes or deletes your calibration, and cloud causes both: a cloudy night hides the stars the check relies on. On a clear night, look at the overlay in the preview. If the constellation lines sit on their stars, nothing is needed and the badge returns to normal after the next successful refinement. If they don't, run [Guided Calibration](#guided-calibration). A calibration that still hits its bright stars never shows the caution, however many refinements are rejected.
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
 > Each time automatic refinement runs, the saved calibration is now also checked against the same frames the refinement used: how many stars it matches, compared with how many a wrong calibration would match by coincidence. If it comes out no better than chance in two runs in a row, the badge drops to **Preliminary — check alignment**, its tooltip shows the measurement (how many stars matched against how many chance would supply) together with the rating from when the calibration was saved, and the status line reads "matches at chance level" until a later run clears it. This check works on obstructed and moonlit skies where the bright-star check cannot reach a verdict, which is why it can appear without the "refinements rejected" trigger above. It is skipped, rather than counted against the calibration, when the frames hold too few stars to judge by (cloud, or glare from the Moon). The calibration file itself is not changed, and nothing else is saved or re-pointed: the badge shows the live verdict, the file keeps its own rating.
 
 > Added in version v3.7.9.
@@ -146,13 +138,11 @@ Neither changes or deletes your calibration, and cloud causes both: a cloudy nig
 >
 > Two changes keep this check from firing on a calibration that is fine. First, it now only looks at frames taken once the Sun is at least 15° below the horizon. In twilight the camera still picks up hundreds of points of light, but few of them are stars, so every calibration — right or wrong — scores as chance; the dev builds before this change could hide the overlay at dusk and start re-calibrating a good model, which looked like the calibration had been lost. Until there are enough dark frames the check is skipped, not counted against the calibration. Second, the bar is now lower for doubting the saved calibration than for clearing it: it is doubted only when it matches fewer than one and a half times the stars chance would supply, and cleared once it matches twice as many. A calibration scoring close to twice chance therefore no longer flips between doubted and cleared through the night, taking the overlay with it.
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
->
 > A lens model has eight unknowns, so a fit over only a handful of stars can report a flattering RMS while being badly wrong. Automatic calibration now needs at least 8 matched stars to succeed at all, and a saved model below that is rated **Not calibrated** so a better one can replace it. Guided Calibration is unaffected — the stars there are ones you identified yourself, and five is enough.
 
 ### Automatic calibration
 
-With the overlay enabled and capture running in ZWO Camera mode, calibration runs in the background:
+With the overlay enabled and capture running in camera mode (ZWO or Alpaca), calibration runs in the background:
 
 - **No calibration yet** — PFR Sentinel tries a quick single-frame calibration (at most once every 3 minutes), so clear, unobstructed skies get an overlay straight away. At the same time it collects star detections, and once it has at least 15 usable frames spanning 35 minutes or more it attempts a multi-frame calibration. The long wait is deliberate: a fisheye pointed near the zenith looks almost the same at many rotations, and only watching the sky turn over time reliably pins down the true orientation.
 - **Refining an existing calibration** — once 3 or more frames spanning at least 5 minutes have been collected, the model is refined against them, no more often than every 2 minutes. If refinements keep failing, the wait between attempts doubles each time, up to 30 minutes.
@@ -164,8 +154,6 @@ A refined model only replaces the current one if it is actually better: it must 
 >
 > The quick single-frame calibration is now judged against chance the same way a multi-frame one is (see [Quality levels](#quality-levels)). Before, a single frame only had to match 8 stars and land on 5 of the 12 brightest, and on a high-resolution camera a wrong orientation can do that by coincidence: on the reference camera, on a partly cloudy night, a fit that matched 10 stars with an RMS that measured its own matching distance rather than the sky was saved as Preliminary and drew Polaris at the wrong edge of the frame for most of a day. Such a fit is now rejected outright — the log names the numbers (stars matched against how many chance would supply, and the matching distance) — and PFR Sentinel keeps collecting frames for a multi-frame calibration instead. A single-frame fit that passes records the same two numbers as a multi-frame one, so its badge tooltip can show them. Guided Calibration is unaffected: its stars are ones you identified.
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
 > A calibration from scratch — the first one, or a fresh attempt after repeated rejections — now searches differently. It takes three frames spread across the night (hours apart when they exist), so a wrong orientation cannot line up with stars that have since moved, and it no longer assumes the lens scale from the bright disc in the image, which on a rig with equipment around the edge is not the true horizon: several plate scales are tried and the arrangement of the stars decides. When the celestial pole has been measured from the stars' motion, it narrows the search and every result is checked against it. If two quite different solutions both fit the night's frames, neither is trusted and PFR Sentinel waits for more sky rather than picking one. On the reference camera, a night whose every from-scratch attempt had been rejected now calibrates in about a minute at the library's reduced size; at the sensor's full size a from-scratch calibration takes several minutes, and it only runs when there is no calibration or the current one keeps being rejected.
 
 ### Why an automatic calibration may be rejected
@@ -174,9 +162,9 @@ A fisheye fit can settle on a solution that matches some stars but gets the orie
 
 - **The celestial pole.** The stars circle one point in your image — the celestial pole. PFR Sentinel finds that point from their motion over an hour or more of frames, and from Polaris as well when it is visible; the two must agree or neither is used. It works in either hemisphere (the southern pole has no bright pole star, so there the motion of the field is the only measurement). Lights on the pier, mounts or site are ignored: a light that never moves is removed from the star lists before anything is measured, and a light that merely jitters is never mistaken for Polaris. Calibrations that put the pole somewhere else are rejected. The measurement is only used when it is trustworthy: if contradictory readings come from run to run, the pole is treated as unknown and the check is skipped rather than guessed.
 
-  > **New in the next release** — not available in version 3.7.7 or earlier. How far from the measured pole a calibration may sit is no longer one fixed distance: it follows how precisely the pole was measured and how far the pole is from the centre of the image, where a lens model is least exact. For a pole near the middle of the frame the check is stricter than before; for one far from the centre — the usual case at mid latitudes with the camera pointed straight up — it is somewhat more lenient, because two good calibrations of the same camera can differ by that much there. The check still rejects a calibration in the wrong orientation outright; a calibration that is only slightly off passes it and is judged by the star-matching checks instead. The measured pole also gives automatic fits a gentle pull toward itself while they run; the pull is weak enough that it never harms a correct calibration.
+  > How far from the measured pole a calibration may sit is no longer one fixed distance: it follows how precisely the pole was measured and how far the pole is from the centre of the image, where a lens model is least exact. For a pole near the middle of the frame the check is stricter than before; for one far from the centre — the usual case at mid latitudes with the camera pointed straight up — it is somewhat more lenient, because two good calibrations of the same camera can differ by that much there. The check still rejects a calibration in the wrong orientation outright; a calibration that is only slightly off passes it and is judged by the star-matching checks instead. The measured pole also gives automatic fits a gentle pull toward itself while they run; the pull is weak enough that it never harms a correct calibration.
 
-  > **New in the next release** — not available in version 3.7.7 or earlier. The pole from the motion of the stars (rather than from Polaris alone) and the removal of fixed lights are new. Southern-hemisphere operation has so far been checked only on simulated skies; if you run an all-sky camera south of the equator, a diagnostics bundle from a clear night would help confirm it.
+  > The pole from the motion of the stars (rather than from Polaris alone) and the removal of fixed lights are new. Southern-hemisphere operation has so far been checked only on simulated skies; if you run an all-sky camera south of the equator, a diagnostics bundle from a clear night would help confirm it.
 - **Bright stars.** The calibration must line up with the brightest stars in the frame.
 - **Continuity with a trusted calibration.** Once a calibration is trusted — it came from Guided Calibration, or the measured pole confirmed it — automatic replacements must agree with it: the same mirror orientation, a plate scale within 10%, and the pole in the same place.
 
@@ -184,16 +172,10 @@ If a **Calibrate Now** result disagrees with the measured pole, it is not saved 
 
 If refinements are rejected three times in a row, PFR Sentinel first checks whether the current calibration still lines up with the bright stars in recent frames. If it does, the calibration is kept. If not, it tries a fresh calibration from scratch.
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
->
 > Because the current calibration has just failed that same bright-star check, a fresh result that also lines up with the bright stars replaces it outright, whatever the RMS says — a model that cannot find the bright stars does not get to veto one that can on a flattering-but-meaningless residual. (This override does not apply to a Guided Calibration; see [Guided calibration is trusted over automatic calibration](#guided-calibration-is-trusted-over-automatic-calibration).) Short of that, a fresh result still only replaces the current calibration when the pole check or a trusted calibration backs it up, or when it is clearly better — at least 15% lower RMS with at least as many matched stars. A near-identical score is not enough to swap one orientation for another.
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
 > Two of those rules have tightened. First, when a fresh result is backed by the pole check or a trusted calibration, it must also stand on its own numbers before it can skip the RMS comparison: an RMS well under the matching distance it was judged at, and at least twice the matches chance would supply. A measured pole can be a light on the pier rather than Polaris, and on its own that must not be enough to install a calibration whose matches are coincidences. A result that fails this is held to the normal comparison instead. Second, a current calibration that has matched the stars no better than chance in two runs in a row (see [When the badge turns amber](#when-the-badge-turns-amber)) is treated like one that missed the bright stars: a fresh result that passes both checks replaces it outright, whatever the RMS says. A Guided Calibration is still never replaced this way.
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
->
 > A fresh from-scratch attempt is expensive, so if it keeps getting rejected, PFR Sentinel waits longer before trying again each time (10, then 20, then 40, then 80 minutes). After four rejections in a row it stops trying and the status line reads **"Auto-calibration paused: 4 re-calibrations rejected — run Guided Calibration (All-Sky settings)"**. This means the current view can't be worked out automatically — most often a heavily obstructed, tilted, or hazy sky — and [Guided Calibration](#guided-calibration) is the way forward: it only needs you to identify a few stars by hand. Regular refinement of an existing calibration is unaffected and keeps running. The pause lifts on its own after about 12 hours, so a fresh attempt is made on a later night even if you don't act on it.
 
 ### Guided calibration is trusted over automatic calibration
@@ -226,8 +208,6 @@ The newest 10 Guided Calibrations and the newest 30 of everything else are kept 
 ## Guided Calibration
 
 Use guided calibration when automatic calibration cannot get the orientation right: heavily obstructed views, strongly tilted cameras, hazy skies, or a camera that was just moved. It needs a recent frame (start capture first) and your latitude and longitude.
-
-> **New in the next release** — not available in version 3.7.7 or earlier.
 
 The **Guided All-Sky Calibration** dialog opens nearly full-screen and can be maximised. The latest frame, brightened so stars are visible, takes almost all of it; the controls are a narrow column on the right. The dialog stays open for the whole session — while it solves, if the solve fails, and until you have saved a result or cancelled.
 
@@ -295,13 +275,11 @@ If the full set of stars does not fit well and you identified more than five, th
 
 After a reset the badge returns to **None** and the overlay stops drawing. Automatic calibration starts over using the frames already collected, or you can run Guided Calibration straight away. A reset cannot run while a calibration is in progress.
 
-From the next release a reset also forgets the learned [equipment map](#equipment-avoidance). To forget only the map and keep the calibration, use **Reset Equipment Map…** instead.
+A reset also forgets the learned [equipment map](#equipment-avoidance). To forget only the map and keep the calibration, use **Reset Equipment Map…** instead.
 
 ---
 
 ## Dump calibration buffer
-
-> **New in the next release** — not available in version 3.7.7 or earlier.
 
 Automatic calibration works from a rolling collection of star positions measured on recent frames (up to 60 frames, no images). **Dump calibration buffer** writes that collection to a small file so it can be replayed by the developers when calibration keeps failing on your sky. The status line shows where the file was saved, or "Calibration buffer is empty" if no frames have been collected yet — frames are gathered only while capture is running with the overlay enabled and the sky is dark enough for stars. The file also gets written on its own when automatic re-calibration gives up after four rejected attempts (development builds write one at every basin-escape attempt). The five newest dumps are kept in `%LOCALAPPDATA%\PFRSentinel\allsky\`, and [Export Diagnostics](Diagnostics-Export) adds the newest one to the bundle, so leave capture running for a clear night and then export the bundle. The file holds star positions, frame times and your site coordinates rounded to about a kilometre; it never contains images.
 
@@ -421,11 +399,9 @@ These settings are on the **NINA Target** card of the All-Sky page.
 
 ### Equipment avoidance
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
-
 Labels are only placed on open sky. On each frame, the stars that were detected mark out where the sky is, and those results are combined over the last 15 frames. On its own that knowledge is short-lived: it starts from nothing every session and fades during a cloudy or moonlit spell. In version 3.7.7 and earlier, once it faded the app fell back to judging the raw brightness of the image, which put labels on lit telescopes on a bright night and nowhere at all on a dark one.
 
-From the next release the app also keeps an **equipment map**: a slow memory of where telescopes, mounts, the pier and other obstructions sit in the frame, built up over hundreds of frames and saved between sessions.
+The app also keeps an **equipment map**: a slow memory of where telescopes, mounts, the pier and other obstructions sit in the frame, built up over hundreds of frames and saved between sessions.
 
 - **What teaches it.** Only frames taken when the overlay is allowed to draw (sun down, roof not reported closed). A frame with plenty of detected stars marks the sky it saw as sky, and the parts of the sky circle where it saw no stars at all as equipment. A frame with few stars — thin cloud, a bright Moon — can only add sky, never take it away, and the Moon's own glare is left out, so glare never reads as equipment.
 - **How it heals.** The map changes slowly: a telescope moved to a new place is learned over about a night, and the place it left is forgotten over about two. It removes places from labelling; it never switches labelling off.
@@ -437,8 +413,6 @@ The map is saved in the app's data folder as `allsky_obstruction.npz`, at most e
 
 ### Stable labels from frame to frame
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
-
 Labels hold steady between frames instead of blinking on and off or jumping around, which matters most in timelapses:
 
 - **Open sky** is combined over recent frames, so a noisy frame does not hide or reveal labels. If a frame has too few detected stars, the last good result is kept.
@@ -449,13 +423,9 @@ In version 3.7.6 and earlier, each frame is labelled from scratch, so labels nea
 
 #### When the exposure changes
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
+In version 3.7.7, open sky is combined over only 3 frames, and "open sky" is judged against fixed brightness levels. That absorbs one odd frame but not an exposure change, which lasts many: when auto-exposure steps, dusk fades, or you change the exposure yourself, the area treated as open sky shrinks, and the constellation lines and labels over the lost area disappear until the frames settle — or for good, if the frames stay darker. Now:
 
-In version 3.7.7, open sky is combined over only 3 frames, and "open sky" is judged against fixed brightness levels. That absorbs one odd frame but not an exposure change, which lasts many: when auto-exposure steps, dusk fades, or you change the exposure yourself, the area treated as open sky shrinks, and the constellation lines and labels over the lost area disappear until the frames settle — or for good, if the frames stay darker.
-
-From the next release:
-
-- Open sky is combined over the last **15 frames** (about 7 minutes at 30-second exposures), and the last good result is kept for up to 15 frames when too few stars are detected. Labels ride through an exposure change instead of following it. A lasting change, such as a telescope parked across the view, is still picked up, after about 8 frames (about 12 from the next release, see [Labels that come and go through the night](#labels-that-come-and-go-through-the-night)).
+- Open sky is combined over the last **15 frames** (about 7 minutes at 30-second exposures), and the last good result is kept for up to 15 frames when too few stars are detected. Labels ride through an exposure change instead of following it. A lasting change, such as a telescope parked across the view, is still picked up, after about 12 frames (see [Labels that come and go through the night](#labels-that-come-and-go-through-the-night)).
 - Open sky is judged against **each frame's own sky brightness**, so a darker or brighter frame of the same sky gives the same result.
 - The combined result is **never thrown away** for lack of stars. After 15 frames without a usable view it is set aside and the [equipment map](#equipment-avoidance) takes over; the first good frame afterwards starts afresh rather than being outvoted by old frames. In 3.7.7, a long run of starless frames wiped the result and labels were placed from the raw image brightness instead.
 - Frames with only **3 to 9 detected stars** still count: they mark the sky around their stars as open and say nothing about the rest. In 3.7.7 such frames were ignored entirely.
@@ -466,7 +436,7 @@ On a recorded sequence with a simulated exposure ramp, this cut label changes fr
 
 #### Labels that come and go through the night
 
-On some rigs, labels still blinked on and off during the night while their stars stayed in plain view. This happened mostly in the gaps between detected stars and at the edge of the open sky. From the next release:
+On some rigs, labels still blinked on and off during the night while their stars stayed in plain view. This happened mostly in the gaps between detected stars and at the edge of the open sky. Now:
 
 - **Once a spot counts as open sky, it stays that way until most recent frames disagree.** A spot only becomes open sky when half the recent frames agree, but once it is open, it is only given up when fewer than a quarter still see sky there. A telescope parked across the view still loses its labels, about four frames later than before.
 - **A star the app can see keeps its label.** When a bright star or planet is detected right where the calibration places it on two frames in a row, its label is shown whatever the rest of the frame says, and stays for three or four frames after the star was last seen. This only works with a good calibration, and it never overrides the [equipment map](#equipment-avoidance).
@@ -474,7 +444,7 @@ On some rigs, labels still blinked on and off during the night while their stars
 
 #### Labels in a timelapse
 
-A timelapse squeezes the night: at 30-second exposures played back at 24 frames per second, every frame of video is half a minute of sky. A label that disappears for three frames is gone for an eighth of a second, which reads as a flicker however steady it looks in the live preview. In 3.7.8 and earlier a label that dropped out kept its place in **Max objects visible** for three frames but was not drawn during them, so it still blinked. From the next release the labels on screen are smoothed themselves:
+A timelapse squeezes the night: at 30-second exposures played back at 24 frames per second, every frame of video is half a minute of sky. A label that disappears for three frames is gone for an eighth of a second, which reads as a flicker however steady it looks in the live preview. In 3.7.8 and earlier a label that dropped out kept its place in **Max objects visible** for three frames but was not drawn during them, so it still blinked. Now the labels on screen are smoothed themselves:
 
 - **A new label appears only after two frames in a row** in which its object is in view and within **Max objects visible**, so an object that turns up for a single frame is never drawn. The first frame after capture starts, or after the calibration changes, shows its labels straight away.
 - **A label that drops out stays on screen for 10 more frames** (about 5 minutes of sky at 30-second exposures, under half a second of video) at the position the calibration predicts, and its place in **Max objects visible** is kept for as long. If its object comes back in that time, nothing on screen changes.
@@ -504,7 +474,7 @@ The All-Sky page does not draw a compass. To show N/E/S/W on your image, add a *
 | Overlay is badly wrong and does not improve | A bad saved calibration is holding back refinement | Click **Reset Calibration…**, then run Guided Calibration. |
 | Overlay does not appear at all | Sun above -6 degrees, roof reported closed, no calibration, or image cropped | Check the quality badge, the time of day, and the ML roof status. |
 | Labels sit on a telescope, the mount or the pier | The equipment map has not learned that spot yet — a first session, a rig that was just rearranged, or a map that was reset | Let capture run on a clear night; the map learns the equipment within an hour or so and forgets a moved scope over about two nights. If a scope was moved, **Reset Equipment Map…** speeds this up. Not available in 3.7.7 or earlier, where labels follow the stars detected on each frame only. |
-| Labels for a whole region vanish during cloud or moonlight and come back later | The recent frames lost sight of the stars there | From the next release the equipment map holds the labels in place through such spells. In 3.7.7 and earlier this is expected. |
+| Labels for a whole region vanish during cloud or moonlight and come back later | The recent frames lost sight of the stars there | The equipment map holds the labels in place through such spells. In 3.7.7 and earlier this is expected. |
 | Few stars detected and the image looks dark | Auto-exposure is at maximum exposure and still below target | The [Logs](Logs) show a warning that auto-exposure is pinned at max exposure. Lower the target brightness or raise gain — see [Auto-Exposure](Auto-Exposure). |
 | Guided solve fails with a large error on one star | That star was misidentified or mis-clicked | It is marked in red and selected in the dialog, with your other stars kept: remove or re-identify it and solve again. Identify 6 or more stars so the solver can recover automatically. |
 | Guided Calibration shows **Check your stars** | The stars identified so far do not agree with each other or with the frame | Re-check the most recent star first. The warning clears as soon as the identifications agree. |

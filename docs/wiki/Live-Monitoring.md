@@ -9,7 +9,7 @@ Live Monitoring is the operational view of PFR Sentinel: the latest processed fr
 From top to bottom the window has:
 
 1. **App bar**: app name, pipeline status animation, notification bell, and the main Start/Stop button.
-2. **Status strip**: tiles for Web, Discord, Roof, Sky, Weather, Seeing and (from the next release) Imaging, plus the capture/camera state.
+2. **Status strip**: tiles for Web, Discord, Roof, Sky, Weather, Seeing and Imaging, plus the capture/camera state.
 3. **Content area**: the navigation rail on the left, then the page content.
 4. **Telemetry bar**: disk space and the latest frame's exposure, gain, sensor temperature, and capture time.
 
@@ -38,7 +38,7 @@ The app reopens on the page you were last using.
 
 | Button | When shown | What it does |
 |--------|------------|--------------|
-| **Connect Camera** | ZWO camera mode with no camera detected, or Alpaca camera mode with no server host set (next release) | ZWO: searches for connected ZWO cameras. Alpaca: runs **Discover** on the [Alpaca Camera](Alpaca-Camera) connection card. |
+| **Connect Camera** | ZWO camera mode with no camera detected, or Alpaca camera mode with no server host set | ZWO: searches for connected ZWO cameras. Alpaca: runs **Discover** on the [Alpaca Camera](Alpaca-Camera) connection card. |
 | **Start Capture** | A camera is available, or directory watch mode is selected | Starts capture or directory watching. |
 | **Stop** (red) | While capturing | Stops capture. |
 
@@ -69,11 +69,11 @@ The band below the app bar shows live observatory status. Tiles that have nothin
 |------|-------|
 | **WEB** | **On** when the web server is running, **Starting…** when it is enabled but not yet running, **Off** when disabled. See [Web Server](Web-Server). |
 | **DISCORD** | **On** or **Off**, following the Discord setting on the [Output](Output-Settings) tab. |
-| **ROOF** | **Open** (green) or **Closed** (red) from the roof classifier. Turns amber and reads **Open · unreliable** or **Closed · unreliable** when the frame is only sensor noise, with **Too much static** on the Sky tile (new in the next release; see [ML Models](ML-Models#too-much-static)). Needs ML models enabled; see [ML Models](ML-Models). |
-| **SKY** | Sky condition from the sky classifier: **Clear** (green), **Partly Cloudy** (amber) or **Overcast** (red). Shows **Roof closed** while the roof is closed, because the camera can't see the sky. Shows **Exposure too short** or **No stars detected** when the frame was judged not to show a night sky (new in the next release; see [When the overlay is drawn](All-Sky-Overlay#when-the-overlay-is-drawn)). Needs ML models enabled for the sky condition; the two gate messages appear without them. |
+| **ROOF** | **Open** (green) or **Closed** (red) from the roof classifier. Turns amber and reads **Open · unreliable** or **Closed · unreliable** when the frame is only sensor noise, with **Too much static** on the Sky tile (see [ML Models](ML-Models#too-much-static)). Needs ML models enabled; see [ML Models](ML-Models). |
+| **SKY** | Sky condition from the sky classifier: **Clear** (green), **Partly Cloudy** (amber) or **Overcast** (red). Shows **Roof closed** while the roof is closed, because the camera can't see the sky. Shows **Exposure too short** or **No stars detected** when the frame was judged not to show a night sky (see [When the overlay is drawn](All-Sky-Overlay#when-the-overlay-is-drawn)). Needs ML models enabled for the sky condition; the two gate messages appear without them. |
 | **WEATHER** | Temperature, condition, and cloud cover from OpenWeatherMap, e.g. "12.0°C · Clear · 20%". Needs an API key and a location or coordinates in [Settings](Settings). The tile keeps updating while capture is stopped, and dims if the weather data is more than 30 minutes old (for example, an invalid API key or no internet). |
-| **SEEING** | Star count and FWHM from star detection, e.g. "412 stars · FWHM 2.3". From the next release the count is taken on the sky disc with a threshold that follows the frame's noise, so it differs from the figure version 3.8.0 showed for the same sky; it is the same count the [imaging conditions](Imaging-Conditions) use. Shows **—** until the first reading arrives, **Roof closed** while the roof is closed, and **—** again while the Sky tile reports **Exposure too short** or **No stars detected**, because star detection is skipped on those frames. |
-| **IMAGING** | New in the next release. The [imaging conditions](Imaging-Conditions#the-imaging-tile) verdict NINA reads, for example **OK · 5% cloud**, **Paused · Cloud cover high**, **Paused · No recent frames**, **Paused · Capture stopped**, **Waiting for first frame**, **Recovering**, **Idle** or **Off**. Click it, from any page, to open the [conditions panel](#imaging-conditions-panel) on Live Monitoring. |
+| **SEEING** | Star count and FWHM from star detection, e.g. "412 stars · FWHM 2.3". The count is taken on the sky disc with a threshold that follows the frame's noise, so it differs from the figure version 3.8.0 showed for the same sky; it is the same count the [imaging conditions](Imaging-Conditions) use. Shows **—** until the first reading arrives, **Roof closed** while the roof is closed, and **—** again while the Sky tile reports **Exposure too short** or **No stars detected**, because star detection is skipped on those frames. |
+| **IMAGING** | The [imaging conditions](Imaging-Conditions#the-imaging-tile) verdict NINA reads, for example **OK · 5% cloud**, **Paused · Cloud cover high**, **Paused · No recent frames**, **Paused · Capture stopped**, **Waiting for first frame**, **Recovering**, **Idle** or **Off**. Click it, from any page, to open the [conditions panel](#imaging-conditions-panel) on Live Monitoring. |
 
 Roof, Sky, and Seeing are updated with each processed frame and are dimmed while capture is stopped, so you can tell a live reading from the last known one.
 
@@ -83,15 +83,13 @@ At the right-hand end, the capture/camera pill shows:
 |-------|---------|
 | Capturing | Green **CAPTURE** pill with "Capturing · frame N", counting frames captured since the app started. The count goes up when a frame is captured, before it has been processed. |
 | Idle | **CAMERA** "Connected · idle" |
-| Idle, Alpaca camera not yet reached | **CAMERA** "Alpaca · not connected": in [Alpaca Camera](Alpaca-Camera) mode, shown until a **Test Connection** passes or capture runs against the current host, port and device. **Start Capture** is still available. New in the next release. |
-| Capturing, camera recovering | Amber **CAPTURE** pill with "Reconnecting to camera…" while a reconnect runs, or "Camera lost · retrying" while it waits for the next attempt. ZWO and Alpaca cameras alike. New in the next release. |
-| Starting, no camera open yet | Amber **CAPTURE** pill with "Connecting to camera…" while the camera is being opened, or "Camera not connected · retrying" while a failed start waits for its next attempt. New in the next release — version 3.8.0 and earlier show "Capturing · frame 0" here. |
-| Capturing, Alpaca camera reconnected | Amber **CAPTURE** pill with "Reconnected · waiting for a frame" after a reconnect, until the next frame arrives, or "Camera not finishing exposures" while the camera answers but its exposures never finish (see [Alpaca Camera](Alpaca-Camera#when-the-camera-answers-but-exposures-never-finish)). New in the next release. |
+| Idle, Alpaca camera not yet reached | **CAMERA** "Alpaca · not connected": in [Alpaca Camera](Alpaca-Camera) mode, shown until a **Test Connection** passes or capture runs against the current host, port and device. **Start Capture** is still available. |
+| Capturing, camera recovering | Amber **CAPTURE** pill with "Reconnecting to camera…" while a reconnect runs, or "Camera lost · retrying" while it waits for the next attempt. ZWO and Alpaca cameras alike. |
+| Starting, no camera open yet | Amber **CAPTURE** pill with "Connecting to camera…" while the camera is being opened, or "Camera not connected · retrying" while a failed start waits for its next attempt. Version 3.8.0 and earlier show "Capturing · frame 0" here. |
+| Capturing, Alpaca camera reconnected | Amber **CAPTURE** pill with "Reconnected · waiting for a frame" after a reconnect, until the next frame arrives, or "Camera not finishing exposures" while the camera answers but its exposures never finish (see [Alpaca Camera](Alpaca-Camera#when-the-camera-answers-but-exposures-never-finish)). |
 | No camera | Red **CAMERA** "Disconnected" (or "Camera error" after a camera failure) |
 
 ### On a Narrow Window
-
-> **New in the next release** — not available in version 3.8.0 or earlier.
 
 When the window is too narrow for every tile at full width, the strip makes room in this order, and changes nothing while everything fits:
 
@@ -103,8 +101,6 @@ ROOF and SKY never fold while they show a reading, and IMAGING never folds. Hove
 ---
 
 ## Imaging Conditions Panel
-
-> **New in the next release** — not available in version 3.8.0 or earlier.
 
 Beside the preview on the Live Monitoring page: the imaging-conditions verdict in one sentence, the latest star, cloud and FWHM figures, when NINA last asked for the verdict, a chart of the star count over the last few hours with the not-OK stretches shaded, the recent pauses and resumes, and how far Sentinel has learned your clear sky. Clicking the **IMAGING** tile from any page opens it. See [Imaging Conditions](Imaging-Conditions#the-conditions-panel-on-live-monitoring) for each part.
 
@@ -141,7 +137,7 @@ The message clears as soon as a new frame arrives.
 
 The **Histogram** card plots the red, green, and blue channels of the latest frame, measured before the stretch is applied, so it reflects what the camera actually recorded.
 
-In camera mode (ZWO, or Alpaca from the next release) with auto-exposure turned on, two extra markers are drawn:
+In camera mode (ZWO or Alpaca) with auto-exposure turned on, two extra markers are drawn:
 
 | Marker | Meaning |
 |--------|---------|
@@ -198,7 +194,7 @@ The rail on the left lists the app's pages in four groups, with **Logs** and **S
 | **MONITOR** | [Live Monitoring](Live-Monitoring), [Meteor Tracker](Meteor-Detection) |
 | **IMAGE** | [Capture](Capture-Settings), [Image Processing](Image-Processing), [Overlays](Overlay-Settings), [All-Sky](All-Sky-Overlay) |
 | **PUBLISH** | [Output](Output-Settings), [Timelapse](Timelapse), [Library](Image-Library) |
-| **AUTOMATION** | [NINA & ASCOM](NINA-and-ASCOM) (new in the next release) |
+| **AUTOMATION** | [NINA & ASCOM](NINA-and-ASCOM) |
 | (bottom) | [Logs](Logs), [Settings](Settings) |
 
 The selected page is highlighted in the accent colour. Click the menu icon at the top of the rail to collapse it to icons only, or expand it again.

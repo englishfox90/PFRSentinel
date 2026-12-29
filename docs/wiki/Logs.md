@@ -15,7 +15,7 @@ A control bar at the top of the tab contains the following:
 | **Auto-scroll** | On | Keeps the view scrolled to the newest message. Turn it off to read back through older messages without the view jumping. Turning it back on jumps to the bottom. |
 | **Clear** | | Empties the log view. The log files on disk are not affected. |
 | **Open Folder** | | Opens the log folder in File Explorer. |
-| **Export Diagnostics** | | New in the next release (not in version 3.7.6 or earlier). Builds a ZIP of recent logs, a redacted copy of your settings, the all-sky calibration, and a raw frame, ready to attach to a GitHub issue. See [Diagnostics Export](Diagnostics-Export). |
+| **Export Diagnostics** | | Builds a ZIP of recent logs, a redacted copy of your settings, the all-sky calibration, and a raw frame, ready to attach to a GitHub issue. See [Diagnostics Export](Diagnostics-Export). |
 
 ### Filtering past and new messages
 
@@ -72,7 +72,7 @@ PFR Sentinel writes a `Resources:` line to the log at start-up, when capture sta
 - **working set** is the number Task Manager's Memory column shows. Windows leaves pages resident after a frame is processed even though the app has finished with them, so this figure sits near the peak of the last frame and drops when the app asks Windows to trim it (after capture stops). It is not a measure of what the app is holding.
 - **private** is the memory the app has actually claimed. If this figure rises line after line while capture runs, something is holding on to frames; if it stays flat while the working set is high, nothing is being retained.
 
-The rest of the line gives the CPU share since the previous line and how many frames the all-sky calibration, meteor detection and timelapse queues are holding. A **Memory growth** warning appears if the private figure keeps rising for most of an hour. When reporting a memory problem, attach a [diagnostics bundle](Diagnostics-Export): the log lines and the latest figures are both included, and from the next release the memory of each recent frame and the figures from the last 48 hours as well.
+The rest of the line gives the CPU share since the previous line and how many frames the all-sky calibration, meteor detection and timelapse queues are holding. A **Memory growth** warning appears if the private figure keeps rising for most of an hour. When reporting a memory problem, attach a [diagnostics bundle](Diagnostics-Export): the log lines and the latest figures are both included, and the memory of each recent frame and the figures from the last 48 hours as well.
 
 ---
 

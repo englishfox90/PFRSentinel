@@ -83,7 +83,7 @@ By default every event goes to the base **Webhook URL**. Turn on **Route Events 
 | **Periodic Image** | `periodic_image` |
 | **Startup/Shutdown** | `lifecycle` |
 | **Timelapse** | `timelapse_done` |
-| **Calibration** | `calibration_done`, and from the next release `calibration_discredited` |
+| **Calibration** | `calibration_done` and `calibration_discredited` |
 
 - A blank field falls back to the base **Webhook URL**.
 - The event switches still decide *whether* an event is sent. The URLs only decide *where* it goes.
@@ -146,7 +146,7 @@ No image data is ever sent to Hermes. When an image is available, the event incl
 
 - The link points at the most recent frame stored in the [Image Library](Image-Library) when the event is sent. That isn't necessarily the frame that triggered the event. Until the library has stored at least one frame since PFR Sentinel started, events have no `image` block.
 - The Image Library and its **Expose Web API** setting must both be on (they are by default).
-- With [Output Framing](Image-Processing#output-framing) set up (new in the next release), library images, and so the linked image, are the cropped frame.
+- With [Output Framing](Image-Processing#output-framing) set up, library images, and so the linked image, are the cropped frame.
 - The link is built from the web server's **Host** and **Port**. A **Host** of `0.0.0.0` becomes `127.0.0.1` in the link.
 - The web server must be running for the link to work. If the Hermes agent runs on another machine, set **Host** to an address that machine can reach, not `127.0.0.1`. See [Web Server](Web-Server#network-access).
 

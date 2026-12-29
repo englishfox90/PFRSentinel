@@ -8,7 +8,7 @@ A reprocessed frame is saved and sent to the web server and other outputs like a
 
 ## Processing Order
 
-In ZWO Camera mode each frame is processed in this order:
+In camera mode (ZWO or Alpaca) each frame is processed in this order:
 
 1. **Image Resize**
 2. **Auto Stretch (MTF)**
@@ -52,8 +52,6 @@ In Directory Watch mode the order differs: the stretch runs before the resize, t
 
 ## Output Framing
 
-> **New in the next release** — not available in version 3.7.6 or earlier.
-
 Crops what PFR Sentinel sends out to a box you draw over the last frame. It is designed for all-sky cameras, where the round sky image rarely fills the sensor: you can keep the sky and drop the black corners from your saved images, web frame and timelapse.
 
 Only the outputs are cropped. The camera still captures the full sensor, and the analysis features keep working on the whole frame, because the dark corners and the lens centre are what they measure against.
@@ -69,7 +67,7 @@ Only the outputs are cropped. The camera still captures the full sensor, and the
 
 Text, image and compass overlays are placed after the crop, so they anchor to the edges of the cropped image. The **Timestamp Overlay** is drawn before the crop, near the top-right corner of the full frame; if your box leaves that corner out, the timestamp is cut off, so use a text overlay with `{DATETIME}` instead. If you burn the [All-Sky Overlay](All-Sky-Overlay) into an output, its labels are shifted to match the crop and still line up with the sky.
 
-The crop applies in both ZWO Camera and Directory Watch modes.
+The crop applies in camera mode (ZWO or Alpaca) and in Directory Watch mode.
 
 ### Settings
 
@@ -121,7 +119,7 @@ Two on-device models classify each captured frame: a **Roof Classifier** (open o
 | **Enable ML Analysis** | Off | Loads the models and runs them on every frame. The status line underneath reports what loaded: "✓ Both models loaded", "✓ Roof model only", "✓ Sky model only", or an error marked with ✗. |
 | **Skip Sky Features When Roof Closed** | On | While the roof classifier reports Closed, star detection and the [All-Sky Overlay](All-Sky-Overlay) (including its background calibration) are paused. Turn this off if you have no roof, such as an open-air all-sky camera, so a mistaken "Closed" reading can't switch those features off. |
 
-> **New in the next release** — not available in version 3.8.0 or earlier. **ASCOM Safety File**, its **File Path** and **Alpaca Safety Monitor** have moved to the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab, with **Imaging Conditions** beside them. Their settings carry over; this card keeps a note with an **Open** button. In 3.8.0 and earlier they are in this card.
+> Added in version v3.9.0. **ASCOM Safety File**, its **File Path** and **Alpaca Safety Monitor** have moved to the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab, with **Imaging Conditions** beside them. Their settings carry over; this card keeps a note with an **Open** button. In 3.8.0 and earlier they are in this card.
 
 When ML is enabled, the tokens `{ROOF_STATUS}`, `{SKY_CONDITION}`, `{STARS_VISIBLE}` and `{STAR_DENSITY}` can be used in text overlays. See [Overlay Tokens](Overlay-Tokens).
 
@@ -135,7 +133,7 @@ Set up with **ASCOM safety file** and **File path** in the **Roof Safety Monitor
 
 The file is fail-safe. It only reports `OPEN` after two consecutive frames read the roof as open with at least 70% confidence. Everything else writes `CLOSED`: a closed reading, a low-confidence reading, or frames where the ML models are switched off or could not run. See [ML Models](ML-Models#ascom-safety-file-nina-integration) for the full behaviour and file format.
 
-The safety file is written in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera) from the next release), not in Directory Watch mode.
+The safety file is written in camera capture mode only (ZWO Camera or [Alpaca Camera](Alpaca-Camera)), not in Directory Watch mode.
 
 ---
 
@@ -145,7 +143,7 @@ An opt-in programme that collects anonymous training samples to help improve the
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| **Enable Data Contribution** | Off | Saves at most one sample every 30 minutes while capturing in ZWO Camera mode, up to 500 samples. |
+| **Enable Data Contribution** | Off | Saves at most one sample every 30 minutes while capturing in camera mode (ZWO or Alpaca), up to 500 samples. |
 
 ### What Is Collected
 

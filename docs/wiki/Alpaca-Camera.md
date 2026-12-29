@@ -1,7 +1,5 @@
 # Alpaca Camera
 
-> **New in the next release** — not available in version 3.8.0 or earlier.
-
 **Alpaca Camera** capture mode takes frames from a camera served over the network by an **ASCOM Alpaca** server, instead of from a ZWO camera plugged into this computer. Everything after the frame arrives — processing, overlays, outputs, timelapse, the all-sky overlay, ML models and the meteor tracker — works as it does in ZWO Camera mode.
 
 Use it when:
@@ -97,8 +95,6 @@ The USB reset is never used for an Alpaca camera. An app restart is a last resor
 While it recovers, the camera pill at the right of the status strip reads **Reconnecting to camera…** during a reconnect, and **Camera lost · retrying** while it waits for the next attempt. ZWO cameras show the same two states. Outage lines are logged as warnings, in network terms ("Waiting 8s before reconnecting to the Alpaca server..."), without a traceback for an expected disconnect.
 
 ### When the camera answers but exposures never finish
-
-> **New in the next release** — not available in version 3.8.0 or earlier.
 
 Sometimes the server keeps answering and says the camera is connected, but no exposure ever finishes. It has been seen with ZWO's ASCOM driver in ASCOM Remote when NINA, on the same PC, connected a different ZWO camera. Until now the log then repeated `Exposure timeout: camera did not complete 30.0s exposure within 60.0s` after every reconnect, the pill stayed on **Reconnecting to camera…**, and only **Stop** and **Start** got frames again.
 

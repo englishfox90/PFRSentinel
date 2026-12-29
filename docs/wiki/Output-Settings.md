@@ -1,6 +1,6 @@
 # Output Settings
 
-The **Output** tab controls where processed images go and who hears about them. Saved files, the built-in web server, Discord and Hermes notifications all run at the same time, so you can switch on any combination. The tab also holds storage cleanup and the Image Library settings. From the next release the NINA plugin installer and the capture control API are on the [NINA & ASCOM](NINA-and-ASCOM) tab. Everything except **File Output** sits in a collapsible card, and the cards start collapsed. Click a card's header to open it.
+The **Output** tab controls where processed images go and who hears about them. Saved files, the built-in web server, Discord and Hermes notifications all run at the same time, so you can switch on any combination. The tab also holds storage cleanup and the Image Library settings. The NINA plugin installer and the capture control API are on the [NINA & ASCOM](NINA-and-ASCOM) tab. Everything except **File Output** sits in a collapsible card, and the cards start collapsed. Click a card's header to open it.
 
 ---
 
@@ -15,7 +15,7 @@ Saves each processed image to disk.
 | **Format** | jpg | jpg, png | Image format. The extension is added to the filename for you. |
 | **JPG Quality** | 100 | 1–100 | JPEG compression quality. Only used when **Format** is jpg. |
 
-**Output Framing** (new in the next release): if you draw a framing box on the [Image Processing](Image-Processing#output-framing) tab, the outputs on this tab carry the cropped frame: saved files, the web server's `/latest` image, Image Library copies (and so the image links sent to Hermes), Discord posts and the timelapse.
+**Output Framing**: if you draw a framing box on the [Image Processing](Image-Processing#output-framing) tab, the outputs on this tab carry the cropped frame: saved files, the web server's `/latest` image, Image Library copies (and so the image links sent to Hermes), Discord posts and the timelapse.
 
 With the default filename, every frame overwrites the previous one. To keep every frame, add `{timestamp}` to the filename. You'll need to manage disk space yourself when you do, because **Storage Cleanup** can't do it at the moment (see below).
 
@@ -35,15 +35,11 @@ A built-in HTTP server that serves the latest image, a JSON status report and an
 
 ### Capture Control API
 
-> **New in the next release** — not available in version 3.8.0 or earlier.
-
 **Enable Capture Control API**, the **API Token** and the **NINA Plugin** card have moved to the [NINA & ASCOM](NINA-and-ASCOM) tab. Their settings carry over. The Web Server card keeps a one-line note with an **Open** button that takes you there. In 3.8.0 and earlier they are in this card and below it. See [Capture Control API](Capture-Control-API).
 
 ---
 
 ## NINA Plugin
-
-> **New in the next release** — not available in version 3.8.0 or earlier.
 
 The **NINA Plugin** card has moved to the [NINA & ASCOM](NINA-and-ASCOM) tab; the **Open** button in the Web Server card takes you there. In 3.8.0 and earlier the card is on this tab, below the Web Server card. See [NINA Integration](NINA-Integration#installing-updating-and-removing) for what it does.
 

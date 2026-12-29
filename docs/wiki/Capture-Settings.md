@@ -19,8 +19,6 @@ When a new file is detected and has finished being written, PFR Sentinel reads a
 
 ## Alpaca Camera
 
-> **New in the next release** — not available in version 3.8.0 or earlier.
-
 Alpaca Camera mode captures from a camera served over the network by an ASCOM Alpaca server, such as ASCOM Remote on the observatory PC. It uses the same Exposure, Auto Exposure, Scheduled Capture, White Balance and Advanced cards as ZWO Camera mode below, with a **Camera Connection** card for the server's host, port and device number in place of the SDK and camera drop-down. Some settings are hidden or work differently because they depend on the ZWO SDK: see [Alpaca Camera](Alpaca-Camera) for setup and the full list.
 
 ---
@@ -83,7 +81,7 @@ While capture is running, the **Camera** drop-down and **Detect** button are dis
 |---------|-------|---------|-------------|
 | Exposure | 0.001–3600 s | 0.1 s | Length of each exposure. When [Auto Exposure](Auto-Exposure) is on, this is only the starting value. |
 | Gain | 0–600 | 100 | Camera gain (sensitivity). Higher is brighter but noisier. Auto Exposure never changes gain. |
-| Interval | 0.1–3600 s | 300 s | How long to wait after each frame before starting the next one. Values below 1 s run as 1 s. From the next release, the hint under it follows the Scheduled Capture mode: "Time between captures inside the Scheduled Capture window" in **Only within time window**, and "Used outside the Scheduled Capture window; inside it, the in-window interval applies" in **Different rate within time window**. |
+| Interval | 0.1–3600 s | 300 s | How long to wait after each frame before starting the next one. Values below 1 s run as 1 s. The hint under it follows the Scheduled Capture mode: "Time between captures inside the Scheduled Capture window" in **Only within time window**, and "Used outside the Scheduled Capture window; inside it, the in-window interval applies" in **Different rate within time window**. |
 
 ### Auto Exposure
 
@@ -102,8 +100,8 @@ Scheduled Capture controls when the camera captures, and how often.
 | Setting | Default | Description |
 |---------|---------|-------------|
 | Mode | Different rate within time window | See the modes table below. |
-| Window source | Fixed times | Where the time window comes from: **Fixed times** or **Same as Timelapse**. Shown for the two window modes only. New in the next release. |
-| Margin | 15 min | Range 0–180 min. Shown only with **Same as Timelapse**. New in the next release. |
+| Window source | Fixed times | Where the time window comes from: **Fixed times** or **Same as Timelapse**. Shown for the two window modes only. |
+| Margin | 15 min | Range 0–180 min. Shown only with **Same as Timelapse**. |
 | Window | 16:00 to 09:00 | Start and end of the window (24-hour). The window can cross midnight. Shown only with **Fixed times**. |
 | In-window interval | 30 s | Time between captures inside the window. Values below 1 s run as 1 s. Shown only in **Different rate within time window** mode. |
 
@@ -118,8 +116,6 @@ Scheduled Capture controls when the camera captures, and how often.
 When capture is paused outside the window, the status shows **Idle (off-peak, window ...)**. In **Only within time window** mode, run PFR Sentinel as Administrator. If the camera won't reopen when the window starts, automatic USB recovery needs those rights, and the log warns you when capture starts if they're missing.
 
 #### Following the Timelapse window
-
-> **New in the next release** — not available in version 3.7.6 or earlier.
 
 With **Window source** set to **Same as Timelapse**, the capture window follows the recording window set on the [Timelapse](Timelapse) tab, widened by the **Margin** at both ends. This gives the camera time to reconnect and settle its exposure before recording starts, and saves you from maintaining two sets of times.
 
@@ -169,7 +165,7 @@ Exposure, Gain, Target Brightness, Max Exposure, the manual white balance values
 
 Profiles are tied to each camera's hardware serial number, which PFR Sentinel learns the first time the camera connects. Two cameras of the same model therefore keep separate settings. Until a camera has connected once, it uses the settings saved for its model name.
 
-From the next release, an [Alpaca camera](Alpaca-Camera)'s profile is tied to the unique ID its server reports instead, learned the same way on the first connect.
+An [Alpaca camera](Alpaca-Camera)'s profile is tied to the unique ID its server reports instead, learned the same way on the first connect.
 
 The other settings on this tab (Interval, Enable Auto Exposure, Scheduled Capture, White Balance mode and the gray-world **Low %**/**High %**) apply to whichever camera is in use.
 
@@ -181,25 +177,23 @@ PFR Sentinel is built to run unattended, so it tries hard to recover a camera th
 
 - **Capture errors** — the camera is disconnected, and after a short pause to let the USB bus settle, it reconnects. This is tried up to five times.
 - **Still unreachable** — PFR Sentinel keeps retrying at growing intervals (5 minutes, 15 minutes, then hourly) instead of giving up. It reports once that the camera is unreachable, and again when capture recovers.
-- **Camera reopens but no exposure completes** — new in the next release. Failures are now counted until a frame actually arrives, not just until the camera reopens. After five in a row, PFR Sentinel switches the camera's USB device off and on once (Windows, Administrator rights required; the log says so if it can't), tries again, and if frames still don't arrive falls back to the growing retry intervals above with a single "Camera unreachable" report. In version 3.8.0 and earlier such a camera was reconnected every minute or two all night, with an error each time.
+- **Camera reopens but no exposure completes.** Failures are now counted until a frame actually arrives, not just until the camera reopens. After five in a row, PFR Sentinel switches the camera's USB device off and on once (Windows, Administrator rights required; the log says so if it can't), tries again, and if frames still don't arrive falls back to the growing retry intervals above with a single "Camera unreachable" report. In version 3.8.0 and earlier such a camera was reconnected every minute or two all night, with an error each time.
 - **Camera stuck in the SDK** — PFR Sentinel tries a USB reset (Administrator rights required). If that doesn't clear it, the app can restart itself to load a fresh copy of the SDK. It only does this inside the **Fixed times** capture window (or at any time in **Always capture** mode), only after at least one successful frame this session, and no more than three times an hour.
 
-Details of each attempt are written to the [Logs](Logs) tab. From the next release, the camera pill in the status strip reads **Reconnecting to camera…** or **Camera lost · retrying** while this happens (see [Live Monitoring](Live-Monitoring)).
+Details of each attempt are written to the [Logs](Logs) tab. The camera pill in the status strip reads **Reconnecting to camera…** or **Camera lost · retrying** while this happens (see [Live Monitoring](Live-Monitoring)).
 
-**When capture won't start.** New in the next release — not available in version 3.8.0 or earlier:
+**When capture won't start** (added in version v3.9.0):
 
 - The error now says why the camera could not be opened, for example that it was detected but would not open (another program may be using it, or it is still starting up), that it did not answer, or that a different camera is at the saved position. Earlier versions only said "Failed to connect to camera".
 - A start that fails before the first frame is retried on the same growing schedule (30 seconds, 2 minutes, 5 minutes, 15 minutes, then every 30 minutes), so a PC that boots before the camera is ready still starts capturing on its own. The log shows "Camera not ready yet — retrying under auto-recovery". Click **Stop** to cancel the retries.
 - Two problems are not retried, because only you can fix them: the ZWO SDK library is missing, or several cameras are connected and none is selected.
 - The camera pill in the status strip says what is really happening: **Connecting to camera…** while the camera is being opened, and **Camera not connected · retrying** while a failed start waits for its next attempt. Earlier versions showed "Capturing · frame 0" with no camera open. When a start fails and will not be retried, the window goes back to **Start** on its own, and the pill reads **Camera not connected** instead of "Connected · idle" until a start succeeds.
 
-If you click **Stop** and then **Start** while the old capture is still letting go of the camera, Start waits briefly, and if it still hasn't finished shows "The previous capture is still shutting down; try Start again in a few seconds". New in the next release.
+If you click **Stop** and then **Start** while the old capture is still letting go of the camera, Start waits briefly, and if it still hasn't finished shows "The previous capture is still shutting down; try Start again in a few seconds".
 
-From the next release, an [Alpaca camera](Alpaca-Camera#when-the-connection-drops) gets the same reconnects and retries, but never a USB reset. The app restart is used only if the capture thread itself stops responding.
+An [Alpaca camera](Alpaca-Camera#when-the-connection-drops) gets the same reconnects and retries, but never a USB reset. The app restart is used only if the capture thread itself stops responding.
 
 ### Turning recovery off
-
-> **New in the next release** — not available in version 3.7.6 or earlier.
 
 If you don't want PFR Sentinel resetting the camera's USB device or restarting itself — on a shared USB hub, say — turn off **Automatic camera recovery** under [Settings](Settings#system). With it off:
 

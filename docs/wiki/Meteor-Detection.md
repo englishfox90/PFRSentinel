@@ -1,6 +1,6 @@
 # Meteor Detection
 
-The Meteor Tracker watches your all-sky camera frames for meteor trails. It compares each new frame with the frames before it, looks for a straight streak that appears in one frame only, and filters out planes, satellites, equipment, and other look-alikes. When it finds a meteor it logs the event, saves a thumbnail crop, and adds a card to the Recent Detections list, where you can confirm the detection or reject it as a false positive. The feature runs during ZWO Camera capture only, and is marked **BETA** in the navigation rail.
+The Meteor Tracker watches your all-sky camera frames for meteor trails. It compares each new frame with the frames before it, looks for a straight streak that appears in one frame only, and filters out planes, satellites, equipment, and other look-alikes. When it finds a meteor it logs the event, saves a thumbnail crop, and adds a card to the Recent Detections list, where you can confirm the detection or reject it as a false positive. The feature runs during camera capture only (ZWO or [Alpaca](Alpaca-Camera)), and is marked **BETA** in the navigation rail.
 
 ---
 
@@ -35,7 +35,7 @@ This means detection starts once 6 frames have been collected after capture star
 
 Open **Meteor Tracker** from the navigation rail (in the Monitor group) and turn on **Enable Detection** in the Meteor Tracker card. Detection runs on every captured frame on a background thread, without holding up capture or image processing. If a detection pass is still running when the next frame arrives, that frame is added to the stack but not searched.
 
-Detection runs in ZWO Camera mode only. Directory Watch mode does not feed the tracker. The tracker always searches the full frame, even if you crop your outputs with **Output Framing** on the [Image Processing](Image-Processing#output-framing) tab.
+Detection runs in camera mode (ZWO or Alpaca) only. Directory Watch mode does not feed the tracker. The tracker always searches the full frame, even if you crop your outputs with **Output Framing** on the [Image Processing](Image-Processing#output-framing) tab.
 
 ---
 
@@ -144,7 +144,7 @@ The [Logs](Logs) include a meteor summary line ("Meteor heartbeat") every 15 min
 
 | Symptom | Likely cause | What to do |
 |---------|--------------|------------|
-| Nothing is ever detected | Directory Watch mode, the roof gate is closed, or capture has not yet collected 6 frames | Check you are in ZWO Camera mode, check the ML roof status, and look for the heartbeat line in the Logs. |
+| Nothing is ever detected | Directory Watch mode, the roof gate is closed, or capture has not yet collected 6 frames | Check you are in camera mode (ZWO or Alpaca), check the ML roof status, and look for the heartbeat line in the Logs. |
 | "Meteor: frames stopped" in the Logs | Frames stopped reaching the tracker (capture stopped or stalled) | Check that capture is still running. |
 | Warning that the hot mask covers a large part of the frame | Most of the image is being masked as bright structure, so detection cannot fire | Check exposure and the image for large bright areas such as moonlight or dawn. |
 | Warning that there is no sky circle | No all-sky calibration and the circle could not be detected, so the whole frame is searched | Calibrate the [All-Sky Overlay](All-Sky-Overlay). |
