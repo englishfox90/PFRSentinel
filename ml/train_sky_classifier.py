@@ -42,6 +42,7 @@ from torch.amp import autocast, GradScaler
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from ml.dataset_files import iter_calibration_files
+from ml.dataset_split import split_by_night, describe_split
 from ml.sky_dataset import (
     SkyDataset, SKY_CONDITIONS, SKY_TO_IDX, IDX_TO_SKY, SKY_CONDITION_COLLAPSE,
 )
@@ -201,6 +202,7 @@ def load_dataset(data_dir: Path) -> tuple:
                 'moon_visible': labels.get('moon_visible', False),
                 'metadata': metadata,
                 'timestamp': timestamp,
+                'camera': cal.get('camera', 'unknown'),
             }
             
             # PIER CAMERA (lum_*.fits) - Only if roof is OPEN
@@ -237,32 +239,16 @@ def load_dataset(data_dir: Path) -> tuple:
 
 
 def _split_samples(samples: list, val_split: float):
-    """Reproducible train/val/test split, stratified on sky_condition.
+    """Reproducible train/val/test split by whole observing night, per camera.
 
-    Test is held out at 15%; val is `val_split` of the remainder. Falls back to a
-    seeded random split if sklearn is missing or a class is too rare to stratify.
+    Test holds out 15 % of each camera's nights; validation `val_split` of the
+    rest. See ml/dataset_split.py for why frames of one night never straddle splits.
     """
-    strata = [s['sky_condition'] for s in samples]
-    try:
-        if not SKLEARN_AVAILABLE:
-            raise RuntimeError("sklearn unavailable")
-        trainval, test = train_test_split(
-            samples, test_size=0.15, random_state=SEED, stratify=strata)
-        train, val = train_test_split(
-            trainval, test_size=val_split, random_state=SEED,
-            stratify=[s['sky_condition'] for s in trainval])
-        return train, val, test
-    except (ValueError, RuntimeError) as e:
-        # ValueError: a class has too few members to stratify.
-        print(f"  Stratified split unavailable ({e}); using seeded random split.")
-        shuffled = list(samples)
-        random.Random(SEED).shuffle(shuffled)
-        n_test = max(int(len(shuffled) * 0.15), 1)
-        n_val = max(int(len(shuffled) * val_split), 1)
-        test = shuffled[:n_test]
-        val = shuffled[n_test:n_test + n_val]
-        train = shuffled[n_test + n_val:]
-        return train, val, test
+    train, val, test = split_by_night(samples, 0.15, val_split * 0.85)
+    print("Split by night (sky):")
+    print(describe_split({'train': train, 'val': val, 'test': test},
+                         label=lambda s: s['sky_condition']))
+    return train, val, test
 
 
 def train_model(

@@ -84,6 +84,15 @@ def window(qapp):
     qapp.processEvents()
 
 
+@pytest.fixture(autouse=True)
+def no_analytics(monkeypatch):
+    """A growth warning sends a PostHog event; never a real one from here."""
+    sent = []
+    monkeypatch.setattr("services.posthog_service.capture_event",
+                        lambda name, props=None: sent.append((name, props)))
+    return sent
+
+
 @pytest.fixture
 def logged(monkeypatch):
     lines = {'info': [], 'warning': [], 'debug': []}

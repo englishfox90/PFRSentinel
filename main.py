@@ -21,12 +21,33 @@ import traceback
 project_root = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, project_root)
 
+# Before anything loads numpy: on Windows, OpenBLAS commits a buffer per CPU
+# thread on load (1.5 GB on a 48-thread PC, issue #191).
+from services.blas_threads import limit_blas_threads  # noqa: E402
+limit_blas_threads()
+
+
+def _apply_macos_malloc_env():
+    """Re-exec with libmalloc's large-block cache off (macOS, issue #191).
+
+    Before Qt and numpy load. Importing the services package starts the
+    logger (it opens the log and may prune old files); its handles close on
+    exec and the replacement process opens them again."""
+    from services.macos_malloc_env import apply_at_startup
+    apply_at_startup()
+
+
+if __name__ == '__main__' and sys.platform == 'darwin':
+    _apply_macos_malloc_env()
+
 # Register the SDK folder for native DLL resolution. zwoasi loads ASICamera2.dll
 # by bare name on import; older CPython builds resolved that from the working
 # directory, but standalone/uv interpreters use a stricter search that does not.
 # os.add_dll_directory() makes the bare-name load work regardless of interpreter
 # or CWD. Packaged builds are unaffected (the DLL sits next to the exe), so this
 # is guarded to dev-from-source and is a no-op if the folder/DLL is absent.
+# macOS and Linux have no equivalent call, and need none: every real load goes
+# through services/zwo_sdk_library.py, which hands zwoasi an absolute path.
 if sys.platform == 'win32' and hasattr(os, 'add_dll_directory'):
     if os.path.exists(os.path.join(project_root, 'ASICamera2.dll')):
         os.add_dll_directory(project_root)
@@ -174,9 +195,10 @@ def main():
     parser.add_argument('--tray', action='store_true',
                        help='Start minimized to system tray')
     parser.add_argument('--register-startup', action='store_true',
-                       help='Register the app to run on Windows logon, then exit')
+                       help='Register the app to start at login (Task Scheduler on Windows, '
+                            'a LaunchAgent on macOS, XDG autostart on Linux), then exit')
     parser.add_argument('--unregister-startup', action='store_true',
-                       help='Remove the Windows logon task, then exit')
+                       help='Remove the start-at-login registration, then exit')
     parser.add_argument('--shutdown', action='store_true',
                        help='Ask a running instance to quit cleanly, then exit '
                             '(used by the installer before an upgrade)')
@@ -184,7 +206,7 @@ def main():
     args = parser.parse_args()
 
     # Startup registration - perform the action and exit before any GUI work.
-    # Reused by the installer so the schtasks logic lives in one place.
+    # Reused by the installer so the registration logic lives in one place.
     if args.register_startup or args.unregister_startup:
         from services import autostart
         if args.register_startup:
@@ -210,6 +232,9 @@ def main():
 
     # Headless mode - no GUI at all
     if args.headless:
+        from services.macos_malloc_env import status_line
+        if status_line():
+            app_logger.info(status_line())
         from services.headless_runner import run_headless
         success = run_headless(auto_stop=args.auto_stop)
         sys.exit(0 if success else 1)
@@ -263,6 +288,9 @@ def main():
     QApplication.processEvents()  # Force splash to render immediately
     
     app_logger.info(f"Starting {APP_DISPLAY_NAME} v{__version__} (PySide6 UI)")
+    from services.macos_malloc_env import status_line
+    if status_line():
+        app_logger.info(status_line())
     is_admin = _check_admin_privileges()
     if posthog_enabled():
         _did = get_distinct_id()
@@ -398,7 +426,11 @@ def main():
     from services.shutdown_watchdog import arm_force_exit
     arm_force_exit(10.0)
 
-    capture_event('app_shutdown')
+    try:
+        shutdown_props = window._resource_telemetry()
+    except Exception:
+        shutdown_props = {}
+    capture_event('app_shutdown', shutdown_props)
     # Best-effort flush — don't let a slow network stall the exit.
     from services.posthog_logs import shutdown_posthog_logs
 

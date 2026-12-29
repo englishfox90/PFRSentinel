@@ -6,7 +6,8 @@ installs automatically. `DEFAULT_CAMERA_PROFILE` seeds camera_profiles entries.
 Pure data — behaviour lives in services/config.py.
 """
 import os
-from .utils_paths import resource_path, get_app_data_dir
+from .utils_paths import get_app_data_dir
+from .zwo_sdk_library import default_library_path
 from .dev_mode_config import is_dev_mode_available
 from .app_config import DEFAULT_OUTPUT_SUBFOLDER
 from .output_crop import DEFAULT_OUTPUT_CROP
@@ -26,8 +27,8 @@ DEFAULT_CAMERA_PROFILE = {
 DEFAULT_CONFIG = {
     # UI appearance
     "ui_accent": "iris",   # accent theme: iris | nebula | aurora | solar | nova | forest
-    "ui_special_theme": "",   # special theme pack ("" = off): halloween
-    "ui_log_level": "Info+",
+    "ui_special_theme": "",   # special theme pack ("" = off): halloween, christmas
+    "ui_log_level": "INFO",
 
     # Window settings
     "window_geometry": "1280x1700",
@@ -76,7 +77,7 @@ DEFAULT_CONFIG = {
     },
     
     # ZWO Camera settings
-    "zwo_sdk_path": resource_path("ASICamera2.dll"),
+    "zwo_sdk_path": default_library_path(),
     "zwo_camera_index": 0,
     "zwo_camera_name": "",  # Last selected camera name
     "zwo_selected_camera": 0,  # Last selected camera index (transient — shifts on hot-plug)
@@ -84,7 +85,25 @@ DEFAULT_CONFIG = {
     # identity: index and model name are non-unique/unstable. Learned on the
     # first clean connect for configs that predate this key.
     "zwo_selected_camera_serial": "",
-    
+
+    # Camera backend, read only when capture_mode == "camera" (issue #43):
+    # "zwo" (USB, ZWO SDK) or "alpaca" (ASCOM Alpaca over the network).
+    # See services/camera/camera_source.py.
+    "camera_source": "zwo",
+    "alpaca_camera": {
+        "host": "",                    # IP / hostname of the Alpaca server
+        "port": 11111,                 # ASCOM default; PFR's own SafetyMonitor default is 11111 too
+        "device_number": 0,
+        "unique_id": "",               # learned on connect: identity gate + profile key
+        "name": "",                    # last-seen device Name (display / logs only)
+        "use_imagebytes": True,        # Accept: application/imagebytes; JSON when off or unsupported
+        "connect_timeout_s": 3.0,
+        "request_timeout_s": 10.0,
+        # PUT Connected=false on stop. Off: never disconnect a device another
+        # client (NINA through ASCOM Remote) may be sharing.
+        "release_on_disconnect": False,
+    },
+
     # Per-camera profiles (NEW: stores settings per camera to prevent cross-contamination)
     # NOTE: auto_exposure is NOT stored here - it's a global algorithm setting, not camera-specific
     # NOTE: auto_wb/WB mode is NOT stored here - stored in global white_balance config
@@ -140,8 +159,8 @@ DEFAULT_CONFIG = {
     # Analytics (PostHog)
     "analytics_enabled": True,  # Send anonymous usage data (opt-out via Settings > System)
 
-    # Startup behaviour (Windows scheduled task — see services/autostart.py)
-    "run_on_startup": False,      # UI reflection; the scheduled task is the source of truth
+    # Startup behaviour (task / LaunchAgent / XDG entry — see services/autostart.py)
+    "run_on_startup": False,      # UI reflection; the registration itself is the source of truth
     "autostart_capture": True,    # Include --auto-start in the registered startup command
 
     "auto_brightness": False,  # Automatically adjust brightness
@@ -188,6 +207,18 @@ DEFAULT_CONFIG = {
             "include_sky_condition": True,  # Include sky condition on separate line
             "min_confidence": 0.7,  # Only write if confidence >= this threshold
         },
+        # ASCOM Alpaca SafetyMonitor (NINA, INDIGO A1, any Alpaca client) — same confirmed verdict
+        "alpaca_safety_monitor": {
+            "enabled": False,
+            "bind": "127.0.0.1",  # This computer only; "0.0.0.0" shares it with the network
+            "port": 11111,
+            "discovery": True,  # Answer Alpaca discovery on UDP 32227
+            "min_confidence": 0.7,
+            "stale_after_seconds": 600,  # No frame for this long reads UNSAFE
+            # What IsSafe reports: "roof" (confirmed roof verdict) or
+            # "imaging_conditions" (roof open AND imaging_ok, its own staleness)
+            "verdict_source": "roof",
+        },
     },
     
     # Developer Mode settings - for troubleshooting raw image data
@@ -207,6 +238,34 @@ DEFAULT_CONFIG = {
             "roof_classifier": True,  # Predict roof open/closed state
             "sky_classifier": True,   # Predict sky condition (only when roof open)
         }
+    },
+
+    # Imaging conditions (services/imaging_conditions/): a per-frame "is the sky
+    # good enough to image?" verdict served at GET /conditions for the NINA
+    # plugin's pause/resume trigger. Reads the ML roof/sky results and the
+    # star evidence the pipeline already measures; costs no extra image pass.
+    "imaging_conditions": {
+        "enabled": True,
+        # Relaxed / balanced / strict / custom: which preset the thresholds
+        # below were set from (imaging_conditions/presets.py). Display only —
+        # the threshold keys are authoritative; balanced = these defaults.
+        "sensitivity": "balanced",
+        "bad_frames": 3,           # consecutive bad frames before imaging_ok turns false
+        "good_frames": 3,          # consecutive good frames before it turns true again
+        "max_sun_alt_deg": -18.0,  # -18 astronomical night; -12 accepts nautical twilight
+        "require_roof_open": True,  # off for a roofless rig without the roof classifier
+        "min_roof_confidence": 0.7,
+        "min_sky_confidence": 0.6,  # an ML sky class below this is not used
+        "max_cloud_cover_pct": 50.0,
+        "min_star_ratio": 0.4,     # star count / this rig's clear-sky baseline
+        # Every star threshold is RELATIVE to this installation's own sky: the
+        # clear-sky baseline is learned on each rig (no shipped star counts).
+        "star_drop_pct": 40.0,     # % drop vs the median of the last trend_frames frames
+        "trend_frames": 10,
+        "fwhm_rise_pct": 50.0,     # % above tonight's median FWHM is bad
+        "min_stars_for_fwhm": 10,  # fewer detections than this: no FWHM reading
+        "baseline_min_samples": 30,  # clear frames per moon bin before the baseline is ready
+        "stale_after_s": 0,        # 0 = auto: 3x the measured frame interval, at least 120 s
     },
 
     # Resource reporting (services/resource_monitor.py). No UI: edit config.json.
@@ -310,7 +369,13 @@ DEFAULT_CONFIG = {
         "client_secrets_path": "",
         "privacy_status": "private",  # "private" | "unlisted" | "public"
         "title_template": "PFR Sentinel Timelapse {date}",
-        "description_template": "All-sky timelapse recorded by PFR Sentinel.",
+        # Kept equal to youtube_config.DEFAULT_DESCRIPTION_TEMPLATE (tested).
+        "description_template": (
+            "All-sky timelapse recorded by PFR Sentinel on {date}.\n"
+            "{recording}\n"
+            "\n"
+            "{night_summary}"
+        ),
         "tags": "astronomy, allsky, timelapse",
         "category_id": "22",
     },
@@ -423,13 +488,17 @@ DEFAULT_CONFIG = {
             "enabled": False, "max_magnitude": 3, "bayer_fallback": False,
             "color": "#FFDD44", "label_size": 11, "opacity": 220,
         },
+        # label_style: name / name_number / number (services/allsky/object_label_text.py).
+        # The common name alone keeps timelapse labels short (issue #144).
         "messier": {
             "enabled": True, "color": "#FF8844",
             "marker_size": 8, "label_size": 10, "opacity": 200,
+            "label_style": "name",
         },
         "ngc": {
             "enabled": False, "min_magnitude": 8.0, "color": "#88FF44",
             "marker_size": 6, "label_size": 9, "opacity": 150,
+            "label_style": "name",
         },
         "planets": {
             "enabled": True, "color": "#FFFFCC",
@@ -449,6 +518,15 @@ DEFAULT_CONFIG = {
             "enabled": False, "horizon": False, "altitude_rings": False,
             "altitude_step": 30, "azimuth_lines": False, "cardinal_labels": False,
             "color": "#336633", "line_width": 1, "label_size": 14, "opacity": 120,
+        },
+        # The target NINA is imaging, pushed by the NINA plugin to POST /nina/target
+        # (services/api_target.py): a reticle at its sky position, its name, and the
+        # imaging camera's field of view. Not drawn once nothing has arrived for
+        # stale_after_s seconds, so a closed NINA leaves no marker up all night.
+        "nina_target": {
+            "enabled": True, "show_fov": True, "show_label": True,
+            "color": "#FF66AA", "marker_size": 10, "line_width": 2,
+            "label_size": 13, "opacity": 230, "stale_after_s": 120,
         },
         # Per-destination burn-in; overlay stays preview-only unless opted in.
         "burn_into_output": {"saved_file": False, "web": False, "timelapse": False},

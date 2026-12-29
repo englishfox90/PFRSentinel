@@ -25,26 +25,17 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from sklearn.model_selection import train_test_split  # noqa: E402
 from astropy.io import fits  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from ml.train_roof_classifier import load_dataset  # noqa: E402
+from ml.train_roof_classifier import load_dataset, roof_split  # noqa: E402
 from ml.roof_classifier import RoofClassifier  # noqa: E402
 
 
 def reconstruct_test_split(data_dir: Path) -> list:
-    """Rebuild the identical test split train_roof_classifier.py produces.
-
-    Mirrors its first split exactly (test_size=0.2, random_state=42, stratified on
-    label). load_dataset walks the directory in the same order, so on the same
-    machine this yields the same held-out test samples the model was scored on.
-    """
-    samples = load_dataset(data_dir)
-    _, test_samples = train_test_split(
-        samples, test_size=0.2, random_state=42,
-        stratify=[s['label'] for s in samples],
-    )
+    """The held-out test nights train_roof_classifier.py scores on (same split
+    function, deterministic, so the same folder gives the same test set)."""
+    _, _, test_samples = roof_split(load_dataset(data_dir))
     return test_samples
 
 

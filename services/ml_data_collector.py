@@ -17,6 +17,7 @@ from typing import Optional, Dict, Any, Tuple
 
 import numpy as np
 
+from ml.image_preprocess import resize_for_model
 from services.logger import app_logger
 from .fits_writer import write_fits
 from .reveal_in_file_manager import reveal_path
@@ -244,15 +245,12 @@ class MLDataCollector:
             return False
     
     def _downscale_image(self, img: np.ndarray, target_size: int) -> np.ndarray:
-        """
-        Downscale image to target size using block averaging.
-        
-        Args:
-            img: Input image array (2D)
-            target_size: Target width/height
-            
-        Returns:
-            Downscaled image array
+        """Downscale to target_size x target_size the way inference does.
+
+        Centre-crops to a square before block-averaging (``resize_for_model``),
+        so a 16:9 frame trains on the same geometry the live classifiers see.
+        Squashing the whole frame instead taught the models a picture they
+        never get at run time.
         """
         if img.ndim != 2:
             # If 3D (RGB), take first channel or compute luminance
@@ -264,29 +262,10 @@ class MLDataCollector:
                     img = img[:,:,0]
         
         h, w = img.shape
-        
-        # If already smaller than target, just return
         if h <= target_size and w <= target_size:
             return img.astype(np.float32)
-        
-        # Calculate block size for averaging
-        block_h = h // target_size
-        block_w = w // target_size
-        
-        if block_h == 0:
-            block_h = 1
-        if block_w == 0:
-            block_w = 1
-        
-        # Trim to exact multiple
-        trim_h = block_h * target_size
-        trim_w = block_w * target_size
-        trimmed = img[:trim_h, :trim_w].astype(np.float32)
-        
-        # Reshape and average
-        result = trimmed.reshape(target_size, block_h, target_size, block_w).mean(axis=(1, 3))
-        
-        return result
+
+        return resize_for_model(img.astype(np.float32, copy=False), target_size)
     
     def _save_fits(self, path: Path, data: np.ndarray, metadata: Dict[str, Any]):
         """Save image data as FITS file with metadata header."""

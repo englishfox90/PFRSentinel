@@ -17,10 +17,12 @@ import time
 from PySide6.QtCore import QObject, Signal
 
 from services import app_config
+from services.camera.camera_source import ALPACA, alpaca_settings, camera_source, is_alpaca
 from services.diagnostics_bundle import (
     allsky_buffer_dump_files, allsky_calibration_history_files, build_bundle,
     default_bundle_path, environment_info)
 from services.logger import app_logger
+from services.memory_timeline import memory_report_files
 from services.raw_frame_export import export_raw_frame
 from services.reveal_in_file_manager import reveal_path
 from version import __version__
@@ -75,6 +77,7 @@ class DiagnosticsController(QObject):
 
             extra = {f'frames/{os.path.basename(p)}': p for p in frame_files}
             extra.update(self._calibration_files(config_data))
+            extra.update(memory_report_files(work_dir))
             latest = self._latest_output_file(config_data)
             if latest:
                 extra[f'frames/latest_output{os.path.splitext(latest)[1]}'] = latest
@@ -182,7 +185,9 @@ class DiagnosticsController(QObject):
                                              'is_capturing', False)),
             'watch_active': bool(getattr(getattr(self._mw, 'watch_controller', None),
                                          'is_watching', False)),
-            'selected_camera': cfg.get('zwo_selected_camera_name', ''),
+            'camera_source': camera_source(cfg),
+            'selected_camera': (alpaca_settings(cfg)['name'] if is_alpaca(cfg)
+                                else cfg.get('zwo_selected_camera_name', '')),
             'live_camera': self._live_camera_settings(),
             'resources': self._resource_snapshot(),
             'notes': notes,
@@ -202,7 +207,7 @@ class DiagnosticsController(QObject):
         if zwo is None:
             return None
         try:
-            return {
+            settings = {
                 'exposure_s': round(float(zwo.exposure_seconds), 3),
                 'gain': zwo.gain,
                 'offset': zwo.offset,
@@ -214,6 +219,10 @@ class DiagnosticsController(QObject):
                 'bayer_pattern': zwo.bayer_pattern,
                 'wb_config': dict(zwo.wb_config or {}),
             }
+            if getattr(zwo, 'backend', None) == ALPACA:
+                from services.camera.alpaca.alpaca_diagnostics import session_diagnostics
+                settings['alpaca'] = session_diagnostics(zwo)
+            return settings
         except Exception as e:
             return {'error': str(e)}
 

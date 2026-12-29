@@ -626,3 +626,96 @@ def test_a_static_frame_is_gated_without_a_star_scan(worker, tmp_path, monkeypat
     assert scans == []
     assert metadata_out[-1][REASON_KEY] == 'static'
     assert metadata_out[-1]['STAR_COUNT'] == 'N/A'
+
+
+def _alpaca_worker_state(worker):
+    from services.alpaca_safety import AlpacaSafetyFeed, SafetyState
+    state = SafetyState()
+    worker._alpaca_safety = AlpacaSafetyFeed(state)
+    worker._main_window = None
+    return state
+
+
+def test_alpaca_monitor_confirms_open_without_the_ascom_file(worker, tmp_path, monkeypatch):
+    """The Alpaca monitor runs its own FSM, so it certifies SAFE with the file output off."""
+    from services.observing_window import reset_roof_gate
+    import ui.controllers.image_processor as ip
+
+    state = _alpaca_worker_state(worker)
+
+    class _Svc:
+        def is_available(self):
+            return True
+
+        def initialize(self):
+            return True
+
+        def get_last_results(self):
+            return {'roof_status': 'Open', 'roof_confidence': 0.95}
+
+    monkeypatch.setattr(ip, 'get_ml_service', lambda: _Svc())
+    monkeypatch.setattr(ip, 'analyze_image_for_tokens', lambda arr, config=None: {})
+    cfg = _base_config(tmp_path, {'enabled': True,
+                                  'ascom_safety_file': {'enabled': False},
+                                  'alpaca_safety_monitor': {'enabled': True}})
+    reset_roof_gate()
+    try:
+        worker._process_task(ImageProcessingTask(
+            Image.new('RGB', (32, 32), (40, 40, 40)), {'FILENAME': 'x.png'}, cfg))
+        assert state.is_safe() is False
+        worker._process_task(ImageProcessingTask(
+            Image.new('RGB', (32, 32), (40, 40, 40)), {'FILENAME': 'x.png'}, cfg))
+    finally:
+        reset_roof_gate()
+    assert state.is_safe() is True
+
+
+def test_alpaca_monitor_reads_unsafe_when_ml_is_off(worker, tmp_path):
+    state = _alpaca_worker_state(worker)
+    cfg = _base_config(tmp_path, {'enabled': False, 'alpaca_safety_monitor': {'enabled': True}})
+    for _ in range(3):
+        worker._process_task(ImageProcessingTask(
+            Image.new('RGB', (32, 32), (40, 40, 40)), {'FILENAME': 'x.png'}, cfg))
+    assert state.is_stale() is False
+    assert state.is_safe() is False
+
+
+# Issue #191: the clean frame is no longer a copy of the stretched one, so
+# nothing drawn afterwards may reach it.
+
+@pytest.mark.parametrize('mode', ['RGB', 'RGBA'])
+def test_clean_frame_never_gets_the_timestamp_or_overlays(worker, tmp_path, mode):
+    worker._main_window = None
+    frame = Image.new(mode, (400, 300), (30, 40, 50) + ((255,) if mode == 'RGBA' else ()))
+    before = frame.tobytes()
+    cfg = _base_config(tmp_path, {'enabled': False})
+    cfg['timestamp_corner'] = True
+    cfg['overlays'] = [{'type': 'text', 'text': 'XXXXXXXX', 'anchor': 'Top-Left',
+                        'font_size': 40, 'color': 'white'}]
+    timelapse = []
+    worker.timelapse_ready.connect(lambda clean, overlaid: timelapse.append((clean, overlaid)))
+
+    worker._process_task(ImageProcessingTask(frame, {'FILENAME': 'f.png'}, cfg))
+
+    clean, overlaid = timelapse[0]
+    assert clean.tobytes() == before
+    assert frame.tobytes() == before
+    assert overlaid.convert('RGB').tobytes() != Image.new('RGB', (400, 300), (30, 40, 50)).tobytes()
+
+
+def test_rgba_clean_frame_never_gets_the_overlays_without_a_timestamp(worker, tmp_path):
+    # The timestamp guard copies first when it runs; this case reaches the
+    # RGBA guard alone (add_overlays draws on an RGBA input in place).
+    worker._main_window = None
+    frame = Image.new('RGBA', (400, 300), (30, 40, 50, 255))
+    before = frame.tobytes()
+    cfg = _base_config(tmp_path, {'enabled': False})
+    cfg['overlays'] = [{'type': 'text', 'text': 'XXXXXXXX', 'anchor': 'Top-Left',
+                        'font_size': 40, 'color': 'white'}]
+    timelapse = []
+    worker.timelapse_ready.connect(lambda clean, overlaid: timelapse.append((clean, overlaid)))
+
+    worker._process_task(ImageProcessingTask(frame, {'FILENAME': 'f.png'}, cfg))
+
+    clean, _overlaid = timelapse[0]
+    assert clean.tobytes() == before and frame.tobytes() == before

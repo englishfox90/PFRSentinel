@@ -20,7 +20,7 @@ from ..theme.tokens import Colors, Typography, Spacing, Layout
 from ..theme.icons import mdi
 from ..components.cards import SettingsCard, FormRow, SwitchRow, CollapsibleCard
 from services.ffmpeg_utils import is_ffmpeg_available  # noqa: F401 – re-exported for legacy callers
-from services.host_platform import IS_WINDOWS, platform_label
+from services.host_platform import login_start_description
 
 
 class SettingsPanel(QScrollArea):
@@ -82,17 +82,9 @@ class SettingsPanel(QScrollArea):
         self.tray_enabled_switch.checkedChanged.connect(self._on_system_changed)
         system_card.add_widget(tray_row)
 
-        # Run at login (Windows-only for now; Phase 4 / #40 brings this to
-        # macOS and Linux)
-        startup_row = SwitchRow(
-            "Start at login",
-            "Launch automatically on logon (scheduled task; expect a one-time admin prompt)"
-            if IS_WINDOWS else f"Coming to {platform_label()} in a later release"
-        )
+        startup_row = SwitchRow("Start at login", login_start_description())
         self.startup_switch = startup_row.switch
         self.startup_switch.checkedChanged.connect(self._on_startup_changed)
-        if not IS_WINDOWS:
-            self.startup_switch.setEnabled(False)
         system_card.add_widget(startup_row)
 
         # Auto-start capture when launched on startup
@@ -106,9 +98,9 @@ class SettingsPanel(QScrollArea):
 
         recovery_row = SwitchRow(
             "Automatic camera recovery",
-            "On: a camera fault is retried indefinitely, with USB resets and an app "
-            "restart if needed. Off: one plain reconnect, then capture stops until "
-            "you start it again. No USB resets."
+            "On: a camera fault is retried indefinitely, with USB resets (ZWO only) "
+            "and an app restart if needed. Off: one plain reconnect, then capture "
+            "stops until you start it again. No USB resets."
         )
         self.camera_recovery_switch = recovery_row.switch
         self.camera_recovery_switch.checkedChanged.connect(self._on_camera_recovery_changed)

@@ -3,6 +3,8 @@ Tests for services/moon.py — moon phase, illumination, rise/set, moon_is_up.
 """
 from datetime import datetime, timezone
 
+import pytest
+
 import services.moon as moon
 
 
@@ -18,19 +20,14 @@ class _FakeConfig:
         return default
 
 
-def _patch_fixed_now(monkeypatch, year, month, day, hour, minute, second=0):
-    """Freeze moon.datetime.now() to a fixed naive local time.
+def _patch_utc_now(monkeypatch, *when):
+    monkeypatch.setattr(moon, '_utc_now', lambda: datetime(*when, tzinfo=timezone.utc))
 
-    fromisoformat() must still work on the patched class for the moonrise/
-    moonset round-trip inside compute_moon_context().
-    """
-    class _FixedDateTime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return cls(year, month, day, hour, minute, second)
 
-    monkeypatch.setattr(moon, 'datetime', _FixedDateTime)
-    return _FixedDateTime
+def _without_altitude(monkeypatch):
+    """Force the rise/set fallback: the Moon's position could not be computed."""
+    monkeypatch.setattr(moon, '_altitude_azimuth',
+                        lambda lat, lon, now: {'altitude_deg': None, 'azimuth_deg': None})
 
 
 def _patch_moon_rise_set(monkeypatch, rise, set_):
@@ -114,93 +111,88 @@ def test_compute_moon_context_new_moon_classification(monkeypatch):
 # compute_moon_context — moon_is_up
 # ---------------------------------------------------------------------------
 
+_WINDOW = dict(rise=datetime(2026, 1, 15, 10, 0, tzinfo=timezone.utc),
+               set_=datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc))
+
+
 def test_moon_is_up_true_within_window(monkeypatch):
     monkeypatch.setattr(moon, 'get_configured_location', lambda: (51.5, -0.1, 'London'))
-    _patch_moon_rise_set(
-        monkeypatch,
-        rise=datetime(2026, 1, 15, 10, 0, tzinfo=timezone.utc),
-        set_=datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc),
-    )
-    # UK winter: no DST, UTC offset is 0 — local time == UTC time.
-    monkeypatch.setattr(moon.time, 'daylight', 1)
-    monkeypatch.setattr(moon.time, 'timezone', 0)
-    monkeypatch.setattr(moon.time, 'altzone', -3600)
-    monkeypatch.setattr(moon.time, 'localtime',
-                         lambda: moon.time.struct_time((2026, 1, 15, 12, 0, 0, 3, 15, 0)))
-    _patch_fixed_now(monkeypatch, 2026, 1, 15, 12, 0)
-
-    result = moon.compute_moon_context()
-    assert result['moon_is_up'] is True
+    _patch_moon_rise_set(monkeypatch, **_WINDOW)
+    _without_altitude(monkeypatch)
+    _patch_utc_now(monkeypatch, 2026, 1, 15, 12, 0)
+    assert moon.compute_moon_context()['moon_is_up'] is True
 
 
 def test_moon_is_up_false_outside_window(monkeypatch):
     monkeypatch.setattr(moon, 'get_configured_location', lambda: (51.5, -0.1, 'London'))
-    _patch_moon_rise_set(
-        monkeypatch,
-        rise=datetime(2026, 1, 15, 10, 0, tzinfo=timezone.utc),
-        set_=datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc),
-    )
-    monkeypatch.setattr(moon.time, 'daylight', 1)
-    monkeypatch.setattr(moon.time, 'timezone', 0)
-    monkeypatch.setattr(moon.time, 'altzone', -3600)
-    monkeypatch.setattr(moon.time, 'localtime',
-                         lambda: moon.time.struct_time((2026, 1, 15, 18, 0, 0, 3, 15, 0)))
-    _patch_fixed_now(monkeypatch, 2026, 1, 15, 18, 0)
-
-    result = moon.compute_moon_context()
-    assert result['moon_is_up'] is False
+    _patch_moon_rise_set(monkeypatch, **_WINDOW)
+    _without_altitude(monkeypatch)
+    _patch_utc_now(monkeypatch, 2026, 1, 15, 18, 0)
+    assert moon.compute_moon_context()['moon_is_up'] is False
 
 
 def test_moon_is_up_crosses_midnight(monkeypatch):
     monkeypatch.setattr(moon, 'get_configured_location', lambda: (51.5, -0.1, 'London'))
-    # Rises late, sets after midnight the next "day" label — code takes the
-    # "rises after it sets" branch (rise_dt > set_dt).
+    # Sets in the morning, rises again late: after the rise it is up.
     _patch_moon_rise_set(
         monkeypatch,
         rise=datetime(2026, 1, 15, 22, 0, tzinfo=timezone.utc),
         set_=datetime(2026, 1, 15, 6, 0, tzinfo=timezone.utc),
     )
-    monkeypatch.setattr(moon.time, 'daylight', 1)
-    monkeypatch.setattr(moon.time, 'timezone', 0)
-    monkeypatch.setattr(moon.time, 'altzone', -3600)
-    monkeypatch.setattr(moon.time, 'localtime',
-                         lambda: moon.time.struct_time((2026, 1, 15, 23, 0, 0, 3, 15, 0)))
-    _patch_fixed_now(monkeypatch, 2026, 1, 15, 23, 0)
-
-    result = moon.compute_moon_context()
-    assert result['moon_is_up'] is True
+    _without_altitude(monkeypatch)
+    _patch_utc_now(monkeypatch, 2026, 1, 15, 23, 0)
+    assert moon.compute_moon_context()['moon_is_up'] is True
 
 
-def test_tz_offset_uses_current_dst_state_not_zone_capability(monkeypatch):
-    """Regression test for the DST bug.
-
-    time.daylight only says the *zone* observes DST at some point in the year
-    (e.g. UK is always 1) — it says nothing about *right now*. The offset must
-    come from time.localtime().tm_isdst (the actual current state), not
-    time.daylight. Simulates UK in winter: daylight=1 (zone has a DST rule)
-    but tm_isdst=0 (currently on standard time, so offset should be
-    time.timezone == 0, not time.altzone == -3600).
-
-    Local "now" is 15:00 with the moon window 10:00-14:00 UTC. With the
-    correct offset (0), now_utc == 15:00 -> outside the window -> not up.
-    The old bug (picking altzone because daylight != 0) would compute
-    now_utc == 14:00 -> inside the window -> wrongly "up".
-    """
+def test_moon_is_up_follows_the_altitude_when_it_is_known(monkeypatch):
     monkeypatch.setattr(moon, 'get_configured_location', lambda: (51.5, -0.1, 'London'))
-    _patch_moon_rise_set(
-        monkeypatch,
-        rise=datetime(2026, 1, 15, 10, 0, tzinfo=timezone.utc),
-        set_=datetime(2026, 1, 15, 14, 0, tzinfo=timezone.utc),
-    )
-    monkeypatch.setattr(moon.time, 'daylight', 1)     # zone observes DST at some point
-    monkeypatch.setattr(moon.time, 'timezone', 0)      # standard-time UTC offset (seconds)
-    monkeypatch.setattr(moon.time, 'altzone', -3600)   # DST UTC offset (seconds)
-    monkeypatch.setattr(moon.time, 'localtime',
-                         lambda: moon.time.struct_time((2026, 1, 15, 15, 0, 0, 3, 15, 0)))
-    _patch_fixed_now(monkeypatch, 2026, 1, 15, 15, 0)
+    _patch_moon_rise_set(monkeypatch, **_WINDOW)
+    _patch_utc_now(monkeypatch, 2026, 1, 15, 18, 0)        # outside the patched window
+    monkeypatch.setattr(moon, '_altitude_azimuth',
+                        lambda lat, lon, now: {'altitude_deg': 12.3, 'azimuth_deg': 100.0})
+    assert moon.compute_moon_context()['moon_is_up'] is True
+    monkeypatch.setattr(moon, '_altitude_azimuth',
+                        lambda lat, lon, now: {'altitude_deg': -4.0, 'azimuth_deg': 100.0})
+    assert moon.compute_moon_context()['moon_is_up'] is False
 
-    result = moon.compute_moon_context()
-    assert result['moon_is_up'] is False
+
+# A UTC-7 site on the evening of 2026-11-29: the Moon rose at 05:41 UTC on
+# the 30th (22:41 local). Rise and set were looked up for the local date and
+# compared in UTC, so it read "down" until local midnight, then "up".
+_WEST_SITE = (32.9, -105.5, 'west of Greenwich')
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+@pytest.mark.parametrize("utc, expected", [
+    ((2026, 11, 30, 5, 0), False),     # 22:00 local, before moonrise
+    ((2026, 11, 30, 6, 30), True),     # 23:30 local: up, and it must say so
+    ((2026, 11, 30, 7, 5), True),      # 00:05 local
+    ((2026, 11, 30, 10, 0), True),     # 03:00 local
+    ((2026, 11, 30, 20, 0), False),    # 13:00 local, after moonset
+])
+def test_moon_is_up_does_not_wait_for_local_midnight(monkeypatch, utc, expected, fallback):
+    monkeypatch.setattr(moon, 'get_configured_location', lambda: _WEST_SITE)
+    _patch_utc_now(monkeypatch, *utc)
+    if fallback:
+        _without_altitude(monkeypatch)
+    assert moon.compute_moon_context()['moon_is_up'] is expected
+
+
+def test_illumination_does_not_step_at_midnight(monkeypatch):
+    monkeypatch.setattr(moon, 'get_configured_location', lambda: (None, None, None))
+    _patch_utc_now(monkeypatch, 2026, 11, 29, 23, 59)
+    before = moon.compute_moon_context()['illumination_pct']
+    _patch_utc_now(monkeypatch, 2026, 11, 30, 0, 1)
+    after = moon.compute_moon_context()['illumination_pct']
+    assert abs(after - before) < 0.5
+
+
+def test_phase_is_continuous_across_new_moon(monkeypatch):
+    monkeypatch.setattr(moon, 'get_configured_location', lambda: (None, None, None))
+    phases = iter([27.5, 0.6])                              # today, tomorrow
+    monkeypatch.setattr(moon, 'moon_phase', lambda day: next(phases))
+    _patch_utc_now(monkeypatch, 2026, 1, 15, 12, 0)
+    assert moon.compute_moon_context()['phase_value'] == pytest.approx(0.05, abs=0.01)
 
 
 def test_parse_coordinate_is_the_shared_parser():

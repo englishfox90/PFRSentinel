@@ -164,3 +164,94 @@ class TestAllskyBufferDump:
                      summary={}, extra_files=allsky_buffer_dump_files(tmp_path / "none"))
         with zipfile.ZipFile(dest) as zf:
             assert json.loads(zf.read("summary.json"))["missing"] == [BUFFER_DUMP_PLACEHOLDER]
+
+
+class TestAlpacaRedaction:
+    """Issue #43: the Alpaca camera's address and UniqueID are masked by path;
+    the web server's bind host is diagnostic and stays visible."""
+
+    CONFIG = {
+        "camera_source": "alpaca",
+        "alpaca_camera": {"host": "10.0.0.5", "port": 11111, "device_number": 0,
+                          "unique_id": "3b2f6a1e-43a1", "name": "ZWO ASI676MC"},
+        "output": {"webserver_host": "0.0.0.0", "webserver_port": 8080},
+        "camera_profiles": {"alpaca:3b2f6a1e-43a1": {"gain": 120},
+                            "alpaca:10.0.0.5:11111:0": {"gain": 100},
+                            "ZWO ASI676MC": {"gain": 180}},
+    }
+
+    def test_host_and_unique_id_are_masked(self):
+        out = redact_config(self.CONFIG)["alpaca_camera"]
+        assert out["host"] == REDACTED and out["unique_id"] == REDACTED
+        assert out["port"] == 11111 and out["name"] == "ZWO ASI676MC"
+
+    def test_webserver_host_stays_visible(self):
+        assert redact_config(self.CONFIG)["output"]["webserver_host"] == "0.0.0.0"
+
+    def test_profile_keys_do_not_leak_the_identity(self):
+        out = redact_config(self.CONFIG)
+        text = json.dumps(out)
+        assert "3b2f6a1e" not in text and "10.0.0.5" not in text
+        assert sorted(v["gain"] for v in out["camera_profiles"].values()) == [100, 120, 180]
+        assert out["camera_profiles"]["ZWO ASI676MC"] == {"gain": 180}
+
+    @pytest.mark.parametrize("host", ["127.0.0.1", "localhost", ""])
+    def test_loopback_or_empty_host_is_kept(self, host):
+        cfg = {"alpaca_camera": {"host": host, "unique_id": ""}}
+        assert redact_config(cfg)["alpaca_camera"] == {"host": host, "unique_id": ""}
+
+    def test_bundle_file_carries_the_masked_config(self, tmp_path):
+        dest = build_bundle(tmp_path / "b.zip", config_data=self.CONFIG,
+                            log_dir=tmp_path / "logs", summary={})
+        with zipfile.ZipFile(dest) as zf:
+            text = zf.read("config.redacted.json").decode()
+        assert "10.0.0.5" not in text and "3b2f6a1e" not in text and "0.0.0.0" in text
+
+
+class TestSizeLimit:
+    """Issue #211: a bundle with a large raw frame was refused by GitHub (25 MB)."""
+
+    def _build(self, tmp_path, extra, max_bytes):
+        log_dir = tmp_path / "logs"
+        log_dir.mkdir()
+        (log_dir / "sentinel.log").write_text("a line\n" * 50)
+        dest = build_bundle(tmp_path / "out" / "b.zip", config_data={}, log_dir=log_dir,
+                            summary={}, extra_files=extra, max_bytes=max_bytes)
+        with zipfile.ZipFile(dest) as zf:
+            return dest, zf.namelist(), json.loads(zf.read("summary.json"))
+
+    def test_a_file_that_would_pass_the_limit_is_left_out_and_listed(self, tmp_path):
+        big = tmp_path / "frame.fits"
+        big.write_bytes(os.urandom(300_000))        # noise does not deflate
+        small = tmp_path / "cal.json"
+        small.write_text("{}")
+        dest, names, summary = self._build(
+            tmp_path, {"frames/frame.fits": str(big), "allsky/cal.json": str(small)},
+            max_bytes=100_000)
+        assert "frames/frame.fits" not in names
+        assert "allsky/cal.json" in names and "logs/sentinel.log" in names
+        assert summary["left_out_for_size"] == ["frames/frame.fits"]
+        assert dest.stat().st_size < 100_000
+
+    def test_a_large_file_that_deflates_under_the_limit_is_kept(self, tmp_path):
+        dark = tmp_path / "dark.fits"
+        dark.write_bytes(bytes(300_000))
+        _dest, names, summary = self._build(
+            tmp_path, {"frames/dark.fits": str(dark)}, max_bytes=100_000)
+        assert "frames/dark.fits" in names
+        assert summary["left_out_for_size"] == []
+
+    def test_small_files_go_in_before_large_ones(self, tmp_path):
+        big = tmp_path / "a_big.png"
+        big.write_bytes(os.urandom(80_000))
+        small = tmp_path / "z_small.json"
+        small.write_bytes(os.urandom(30_000))
+        _dest, names, summary = self._build(
+            tmp_path, {"frames/a_big.png": str(big), "z_small.json": str(small)},
+            max_bytes=100_000)
+        assert "z_small.json" in names
+        assert summary["left_out_for_size"] == ["frames/a_big.png"]
+
+    def test_default_limit_is_under_githubs_25_mb(self):
+        from services.diagnostics_bundle import MAX_BUNDLE_BYTES
+        assert MAX_BUNDLE_BYTES < 25 * 1024 * 1024

@@ -346,24 +346,40 @@ same-named copies of the calibration JSONs; never search the data dir with a bar
 
 ### AI Pre-labeling (optional, speeds up review)
 
-A cheap OpenRouter vision model can pre-fill the two priority labels — **roof open**
+Claude Haiku (`claude-haiku-5-5`) pre-fills the two priority labels — **roof open**
 and **cloud condition** — so you only review and confirm. Suggestions are written to
 each calibration JSON as an `ai_suggestion` block and never overwrite a human label.
+The answer is a JSON schema the API enforces, so a malformed reply can't happen.
+
+Two ways to reach the model, picked automatically:
+- **Claude Code CLI** (used when `claude` is on PATH): runs `claude -p` per frame,
+  so it counts against the Claude subscription the CLI is signed in to. No API
+  account needed.
+- **Anthropic API** (otherwise): needs `ant auth login` or `ANTHROPIC_API_KEY`, and
+  bills that Console account.
+
+`$env:PFR_AI_LABEL_BACKEND = "cli"` or `"api"` forces one;
+`$env:PFR_AI_LABEL_MODEL = "claude-sonnet-5-5"` changes the model (default
+`claude-haiku-5-5`).
 
 ```bash
-# Set your key once (PowerShell)
-$env:OPENROUTER_API_KEY = "sk-or-..."
-# Optional: $env:OPENROUTER_MODEL = "google/gemini-2.5-flash"  (default)
-
-python ml/ai_prelabel.py --limit 20        # sanity-check on 20 frames first
-python ml/ai_prelabel.py                    # then label all unlabelled frames
+python ml/ai_prelabel.py --limit 20                  # sanity-check on 20 frames first
+python ml/ai_prelabel.py --max-cost 1.00             # then the backlog, stopping at $1
 ```
 
-The labeling tool then shows "🌐 AI-suggested" and pre-fills roof + sky condition.
-Stars/moon/density stay on the existing CNN/heuristic suggestion. Cost is roughly
-$1–3 for the full backlog.
+Tokens and cost are tracked per frame (stored under `ai_suggestion.usage`), printed
+as a running total, and summarised at the end with a projection for anything left;
+the GUI shows the same summary when a run finishes. Measured on 2026-12-05: about
+$0.0004 a frame (300-500 output tokens), so ~$0.70 for 1,750 frames, at ~40 frames
+a minute with 3 workers. On the CLI backend that figure is the list-price value of
+the subscription usage the run takes, not a bill.
 
-You can also trigger the AI from inside the GUI (needs `OPENROUTER_API_KEY` set):
+The labeling tool then shows "🌐 AI-suggested" and pre-fills roof + sky condition.
+Stars/moon/density stay on the existing CNN/heuristic suggestion.
+`ml/validate_labels.py` re-checks human sky labels with a stronger model
+(`claude-opus-5-5` by default).
+
+You can also trigger the AI from inside the GUI (needs the same credentials):
 - **Labeling tab** — the "🌐 AI Suggest (this frame)" button under the AI panel runs
   the model on the current frame and pre-fills the form.
 - **Review Predictions tab** — "🌐 Run AI on filtered" runs the AI over the currently

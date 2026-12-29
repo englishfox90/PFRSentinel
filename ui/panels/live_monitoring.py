@@ -8,14 +8,15 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, Signal, QTimer, Slot, QSize
 from PySide6.QtGui import QFont, QPainter, QColor, QPen
-from qfluentwidgets import CardWidget, SubtitleLabel, BodyLabel, CaptionLabel, ProgressBar
+from qfluentwidgets import SubtitleLabel, BodyLabel, CaptionLabel, ProgressBar
 
 from PIL import Image
 import numpy as np
 from datetime import datetime
 
 from ..theme.tokens import Colors, Typography, Spacing, Layout
-from ..components.cards import MonitoringCard
+from ..components.cards import MonitoringCard, StaticCard
+from .conditions_live_panel import ConditionsLivePanel
 from .preview_widget import PreviewWidget  # re-exported for existing callers
 
 
@@ -256,14 +257,20 @@ class ActivityLog(QFrame):
 class LiveMonitoringPanel(QScrollArea):
     """
     Live Monitoring Panel - Always visible left panel showing:
-    - Large preview image
+    - Large preview image, with the imaging-conditions panel beside it on the
+      Live Monitoring page (collapsible; only there — beside an inspector
+      page the column is too narrow for both)
     - Histogram
     - Metadata line
     - Recent activity log
     """
     
+    conditions_toggled = Signal(bool)
+
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._preview_only = False
+        self._conditions_open = True
         self._has_frame = False
         self._last_frame_time = ""
         self._setup_ui()
@@ -287,7 +294,7 @@ class LiveMonitoringPanel(QScrollArea):
         layout.setSpacing(Spacing.card_gap)
         
         # === PREVIEW CARD ===
-        preview_card = CardWidget()
+        preview_card = StaticCard()
         preview_layout = QVBoxLayout(preview_card)
         preview_layout.setContentsMargins(Spacing.card_padding, Spacing.card_padding, 
                                          Spacing.card_padding, Spacing.card_padding)
@@ -302,7 +309,7 @@ class LiveMonitoringPanel(QScrollArea):
         header_layout.addWidget(preview_header)
         
         header_layout.addStretch()
-        
+
         # Countdown label - uses retainSizeWhenHidden to prevent layout shift
         self.countdown_label = BodyLabel("")
         self.countdown_label.setStyleSheet(f"""
@@ -338,10 +345,20 @@ class LiveMonitoringPanel(QScrollArea):
         self.preview = PreviewWidget()
         preview_layout.addWidget(self.preview, 1)
 
-        layout.addWidget(preview_card, 3)  # Larger stretch
+        preview_row = QHBoxLayout()
+        preview_row.setSpacing(Spacing.card_gap)
+        preview_row.addWidget(preview_card, 1)
+        self.conditions_panel = ConditionsLivePanel()
+        self.conditions_panel.collapse_requested.connect(
+            lambda: self.set_conditions_open(False, emit=True))
+        self.conditions_panel.expand_requested.connect(
+            lambda: self.set_conditions_open(True, emit=True))
+        self.conditions_panel.hide()
+        preview_row.addWidget(self.conditions_panel)
+        layout.addLayout(preview_row, 3)  # Larger stretch
         
         # === HISTOGRAM CARD ===
-        self.hist_card = CardWidget()
+        self.hist_card = StaticCard()
         hist_layout = QVBoxLayout(self.hist_card)
         hist_layout.setContentsMargins(Spacing.card_padding, Spacing.card_padding,
                                        Spacing.card_padding, Spacing.card_padding)
@@ -357,7 +374,7 @@ class LiveMonitoringPanel(QScrollArea):
         layout.addWidget(self.hist_card)
         
         # === ACTIVITY LOG CARD ===
-        self.log_card = CardWidget()
+        self.log_card = StaticCard()
         log_layout = QVBoxLayout(self.log_card)
         log_layout.setContentsMargins(Spacing.card_padding, Spacing.card_padding,
                                       Spacing.card_padding, Spacing.card_padding)
@@ -435,6 +452,33 @@ class LiveMonitoringPanel(QScrollArea):
         self.hist_card.setVisible(not preview_only)
         self.log_card.setVisible(not preview_only)
         self.perf_label.setVisible(not preview_only)
+        self._preview_only = preview_only
+        self._apply_conditions_visibility()
+
+    def set_conditions_open(self, open_: bool, emit: bool = False):
+        """Open or collapse the conditions panel (Live Monitoring page only)."""
+        self._conditions_open = bool(open_)
+        self._apply_conditions_visibility()
+        if emit:
+            self.conditions_toggled.emit(self._conditions_open)
+
+    def conditions_open(self) -> bool:
+        return self._conditions_open
+
+    def _apply_conditions_visibility(self):
+        # Collapsed, the panel stays as a rail that still shows the verdict.
+        self.conditions_panel.set_collapsed(not self._conditions_open)
+        self.conditions_panel.setVisible(self._preview_only)
+        self._fit_conditions_width()
+
+    def _fit_conditions_width(self):
+        # The preview keeps at least as much room as the panel takes.
+        self.conditions_panel.set_expanded_width(
+            (self.viewport().width() - 2 * Spacing.base - Spacing.card_gap) // 2)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_conditions_width()
     
     def update_exposure_progress(self, total_sec: float, remaining_sec: float):
         """Update exposure progress in preview card header"""
@@ -492,7 +536,7 @@ class LiveMonitoringPanel(QScrollArea):
         elif not camera_ready:
             self.preview.show_overlay(
                 'camera-off-outline', "No camera connected",
-                "Connect a ZWO ASI camera, or choose a directory to watch for incoming frames.",
+                "Connect a camera, or choose a directory to watch for incoming frames.",
             )
         elif self._has_frame:
             sub = f"Showing last frame · {self._last_frame_time}" if self._last_frame_time \
@@ -501,7 +545,7 @@ class LiveMonitoringPanel(QScrollArea):
         else:
             self.preview.show_overlay(
                 'camera-off-outline', "No camera connected",
-                "Connect a ZWO ASI camera, or choose a directory to watch for incoming frames.",
+                "Connect a camera, or choose a directory to watch for incoming frames.",
             )
 
     def update_from_camera(self, camera_controller):

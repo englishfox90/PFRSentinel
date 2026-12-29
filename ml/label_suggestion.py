@@ -19,6 +19,21 @@ def to_bool(value) -> bool:
 
 
 CLOUDY = ("Partly Cloudy", "Overcast")
+
+# Measured on the Dec 2026 backlog (Haiku vs NINA, 905 frames): at 0.7 and above the
+# AI roof call agreed 98.1 %, below it 62 % — little better than a coin flip (closed
+# 678MC frames with hot pixels read as stars all came back at 0.5-0.6).
+AI_MIN_ROOF_CONFIDENCE = 0.7
+
+
+def confident_ai(cal: dict) -> dict:
+    """The AI suggestion when its roof call clears the bar, else {}. A suggestion
+    with no recorded confidence (older runs) is kept."""
+    ai = cal.get('ai_suggestion') or {}
+    conf = ai.get('roof_confidence')
+    if conf is not None and float(conf) < AI_MIN_ROOF_CONFIDENCE:
+        return {}
+    return ai
 SKY_LEVELS = ("Clear",) + CLOUDY   # the sky_condition enum, least to most cloud
 
 
@@ -28,7 +43,7 @@ def roof_votes(cal: dict, roof_pred=None) -> dict:
     rs = cal.get('roof_state') or {}
     if rs.get('available') and rs.get('source') == 'nina_api' and rs.get('roof_open') is not None:
         votes['NINA'] = to_bool(rs.get('roof_open'))
-    ai = cal.get('ai_suggestion')
+    ai = confident_ai(cal)
     if ai:
         votes['AI'] = bool(ai.get('roof_open'))
     if roof_pred is not None:
@@ -52,7 +67,7 @@ def suggest_labels(cal: dict, roof_pred=None, sky_pred=None) -> dict:
         roof_open = ratio < 0.95
     agreed = len(votes) >= 2 and len(set(votes.values())) == 1
 
-    ai = cal.get('ai_suggestion') or {}
+    ai = confident_ai(cal)
     wc = cal.get('weather_context') or {}
     sky_condition, sky_source = '', ''
     if roof_open:

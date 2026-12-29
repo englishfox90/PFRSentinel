@@ -118,7 +118,12 @@ jobs:
       # and pip-audit hits the PyPI advisory API once per package.
       - name: Audit installed packages for known vulnerabilities
         if: runner.os == 'Windows'
-        run: python -m pip_audit --progress-spinner off
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, Pillow ImageMath INT32_MIN / -1
+        # crash): reported against 13.0.0, the newest release, with no fixed
+        # version to move to (checked 2026-12-27), and 12.x carries it too.
+        # The app never calls ImageMath. Remove this exception as soon as a
+        # fixed Pillow is on PyPI.
+        run: python -m pip_audit --progress-spinner off --ignore-vuln CVE-2026-137940
       - name: Run tests
         # One worker per core (4 on windows-latest). Each worker is its own
         # process, so every worker gets its own QApplication.

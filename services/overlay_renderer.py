@@ -158,9 +158,7 @@ def add_overlays(image_input, overlays, metadata, image_cache=None, weather_serv
                 img = add_text_overlay(img, overlay, metadata)
 
         if img.mode == 'RGBA':
-            rgb_img = Image.new('RGB', img.size, (255, 255, 255))
-            rgb_img.paste(img, mask=img.split()[3] if img.mode == 'RGBA' else None)
-            img = rgb_img
+            img = flatten_on_white(img)
 
         return img
 
@@ -168,6 +166,20 @@ def add_overlays(image_input, overlays, metadata, image_cache=None, weather_serv
         error_msg = f"Error adding overlays: {e}"
         app_logger.error(error_msg)
         raise RuntimeError(error_msg)
+
+
+def flatten_on_white(img):
+    """RGB image of an RGBA one composited over white.
+
+    Every overlay normally leaves the frame fully opaque, and then that is a
+    plain convert: the composite split all four bands (another full frame,
+    50 MB at 3552 px) for a mask that changed nothing (issue #191).
+    """
+    if img.getchannel('A').getextrema() == (255, 255):
+        return img.convert('RGB')
+    rgb_img = Image.new('RGB', img.size, (255, 255, 255))
+    rgb_img.paste(img, mask=img.getchannel('A'))
+    return rgb_img
 
 
 def _add_compass_overlay(img, overlay):

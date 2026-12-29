@@ -1,6 +1,6 @@
 # Output Settings
 
-The **Output** tab controls where processed images go and who hears about them. Saved files, the built-in web server, Discord and Hermes notifications all run at the same time, so you can switch on any combination. The tab also holds the NINA plugin installer, storage cleanup and the Image Library settings. Everything except **File Output** sits in a collapsible card, and the cards start collapsed. Click a card's header to open it.
+The **Output** tab controls where processed images go and who hears about them. Saved files, the built-in web server, Discord and Hermes notifications all run at the same time, so you can switch on any combination. The tab also holds storage cleanup and the Image Library settings. From the next release the NINA plugin installer and the capture control API are on the [NINA & ASCOM](NINA-and-ASCOM) tab. Everything except **File Output** sits in a collapsible card, and the cards start collapsed. Click a card's header to open it.
 
 ---
 
@@ -35,28 +35,17 @@ A built-in HTTP server that serves the latest image, a JSON status report and an
 
 ### Capture Control API
 
-The same card holds the switch that lets NINA and other local tools start and stop capture over HTTP.
+> **New in the next release** — not available in version 3.8.0 or earlier.
 
-| Setting | Default | Description |
-|---------|---------|-------------|
-| **Enable Capture Control API** | Off | Turns on the start/stop endpoints. They run on the web server, so **Enable Web Server** must also be on. If it isn't, you'll get a warning. |
-| **API Token** | — | Generated the first time you turn the control API on. It's hidden until you click **Show**. **Copy** puts it on the clipboard. **Regenerate** creates a new token, and any tool still using the old one stops working. The field stays empty while the control API is off. |
-
-The bundled NINA plugin reads the token by itself, so you only need to copy it for other tools. See [Capture Control API](Capture-Control-API).
+**Enable Capture Control API**, the **API Token** and the **NINA Plugin** card have moved to the [NINA & ASCOM](NINA-and-ASCOM) tab. Their settings carry over. The Web Server card keeps a one-line note with an **Open** button that takes you there. In 3.8.0 and earlier they are in this card and below it. See [Capture Control API](Capture-Control-API).
 
 ---
 
 ## NINA Plugin
 
-Installs, updates or removes the PFR Sentinel plugin for N.I.N.A.
+> **New in the next release** — not available in version 3.8.0 or earlier.
 
-| Element | Description |
-|---------|-------------|
-| **Status** | Whether NINA was found and whether the plugin is installed, out of date, or installed for an older NINA plugin version. |
-| **Install Plugin** | Copies the plugin into NINA. The button reads **Update Plugin** when a newer plugin is bundled, and **Reinstall Plugin** when the plugin is already installed. |
-| **Remove** | Removes the plugin from NINA. |
-
-Close NINA before you install, update or remove the plugin, then restart NINA to load the change. See [NINA Integration](NINA-Integration).
+The **NINA Plugin** card has moved to the [NINA & ASCOM](NINA-and-ASCOM) tab; the **Open** button in the Web Server card takes you there. In 3.8.0 and earlier the card is on this tab, below the Web Server card. See [NINA Integration](NINA-Integration#installing-updating-and-removing) for what it does.
 
 ---
 

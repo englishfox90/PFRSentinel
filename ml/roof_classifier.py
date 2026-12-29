@@ -14,7 +14,7 @@ Usage:
 import sys
 from pathlib import Path
 from typing import Union, Optional
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -47,6 +47,9 @@ class RoofPrediction:
     roof_open: bool
     confidence: float
     raw_logit: float
+    # The DINOv2 roof model's 768-d features, which the sky head reads so the
+    # backbone runs once per frame. None from the v1 CNN. Not part of to_dict().
+    features: Optional[np.ndarray] = field(default=None, repr=False, compare=False)
     
     def to_dict(self) -> dict:
         return {

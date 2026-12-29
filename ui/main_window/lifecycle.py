@@ -32,6 +32,11 @@ class _MainWindowLifecycleMixin:
         if monitor is not None:
             monitor.mark(reason, new_regime=new_regime)
 
+    def _resource_telemetry(self) -> dict:
+        """Memory / CPU properties for an analytics event; {} without a monitor."""
+        monitor = getattr(self, 'resource_monitor', None)
+        return monitor.telemetry_properties() if monitor is not None else {}
+
     # =========================================================================
     # COORDINATE HEMISPHERE PROMPT
     # =========================================================================
@@ -174,6 +179,10 @@ class _MainWindowLifecycleMixin:
         from services.shutdown_watchdog import arm_force_exit
         arm_force_exit()
 
+        # Settings edits are written 750 ms after the last one; write any
+        # still pending now, before a teardown step the watchdog may cut short.
+        self.save_config()
+
         self._send_discord_shutdown()
 
         # Stop all timers first to prevent callbacks during shutdown
@@ -220,6 +229,9 @@ class _MainWindowLifecycleMixin:
             except Exception:
                 pass
 
+        from services.alpaca_safety import alpaca_safety_service
+        alpaca_safety_service.stop()
+
         # Controller first: its worker threads read via image_library, so
         # joining them before the library closes its SQLite connection avoids
         # an in-flight read hitting a closed DB (sqlite3.ProgrammingError on
@@ -254,6 +266,9 @@ class _MainWindowLifecycleMixin:
                 self.meteor_controller.shutdown()
             except Exception:
                 pass
+
+        from services.imaging_conditions import flush_imaging_conditions
+        flush_imaging_conditions()
 
         self.save_config()
 
@@ -366,7 +381,7 @@ class _MainWindowLifecycleMixin:
             app_logger.debug(f"tray InfoBar failed: {e}")
 
     def set_run_on_startup(self, enabled: bool, auto_start: bool = True):
-        """Register or remove the Windows logon task and report the outcome.
+        """Register or remove start-at-login and report the outcome.
 
         Returns True on success. Reverts the Settings switch + config on failure
         (e.g. the user declines the one-time UAC elevation), matching the
@@ -399,10 +414,11 @@ class _MainWindowLifecycleMixin:
     def _notify_startup_result(self, enabled: bool, success: bool):
         from PySide6.QtCore import Qt
         from qfluentwidgets import InfoBar, InfoBarPosition
+        from services.host_platform import IS_WINDOWS
         try:
             if success:
-                msg = ("PFR Sentinel will start with Windows."
-                       if enabled else "PFR Sentinel will no longer start with Windows.")
+                msg = ("PFR Sentinel will start when you log in."
+                       if enabled else "PFR Sentinel will no longer start when you log in.")
                 InfoBar.success(
                     title="Startup updated", content=msg, orient=Qt.Horizontal,
                     isClosable=True, position=InfoBarPosition.TOP, duration=6000, parent=self,
@@ -411,7 +427,9 @@ class _MainWindowLifecycleMixin:
                 InfoBar.warning(
                     title="Startup not changed",
                     content=("Could not update the Windows startup task. Administrator "
-                             "approval is required — please accept the prompt and try again."),
+                             "approval is required — please accept the prompt and try again."
+                             if IS_WINDOWS else
+                             "Could not update the login item. See the log for the reason."),
                     orient=Qt.Horizontal, isClosable=True, position=InfoBarPosition.TOP,
                     duration=10000, parent=self,
                 )

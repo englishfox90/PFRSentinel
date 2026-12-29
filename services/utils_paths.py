@@ -68,13 +68,31 @@ def get_app_data_dir():
     return app_dir
 
 
+# Moves the log directory only; config, calibration and every other file stay
+# in the app data root. The test suite sets it before anything imports
+# services.logger, whose singleton opens sentinel.log at import time: without
+# it a pytest run on a developer's machine appended mocked lines ("Discord
+# alert sent", "evil.example" Host rejections) to the real log, and the next
+# diagnostics ZIP shipped them.
+LOG_DIR_ENV = 'PFRSENTINEL_LOG_DIR'
+
+
+def log_dir_override():
+    """The directory named by ``PFRSENTINEL_LOG_DIR``, or None when unset."""
+    return os.environ.get(LOG_DIR_ENV) or None
+
+
 def get_log_dir():
     r"""
     Get log directory path
 
     Returns:
-        Path to <app data dir>/logs
+        Path to <app data dir>/logs, or $PFRSENTINEL_LOG_DIR when set
     """
+    override = log_dir_override()
+    if override:
+        os.makedirs(override, exist_ok=True)
+        return override
     # Lowercase 'logs', and built by hand rather than via
     # platformdirs.user_log_dir: that helper appends 'Logs' on Windows and
     # redirects to ~/Library/Logs on macOS, re-splitting the single root.

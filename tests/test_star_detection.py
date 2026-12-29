@@ -114,6 +114,42 @@ class TestFWHMEstimation:
         assert fwhm == 0.0
 
 
+def _gaussian_field(fwhm_px, size=400, n=40, seed=3):
+    rng = np.random.default_rng(seed)
+    sigma = fwhm_px / 2.3548
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32)
+    img = np.full((size, size), 12.0, dtype=np.float32)
+    stars = []
+    for _ in range(n):
+        cx, cy = rng.uniform(30, size - 30, 2)
+        img += 180.0 * np.exp(-((xx - cx) ** 2 + (yy - cy) ** 2) / (2 * sigma ** 2))
+        stars.append({'x': int(round(cx)), 'y': int(round(cy)), 'size': fwhm_px})
+    return np.clip(img, 0, 255).astype(np.uint8), stars
+
+
+class TestFWHMSubPixel:
+    """The half-max crossings are interpolated: FWHM is not a whole-pixel count."""
+
+    @pytest.mark.parametrize("true_fwhm", [3.0, 4.5, 6.0, 6.5, 7.0, 8.0])
+    def test_fwhm_matches_a_known_gaussian(self, true_fwhm):
+        img, stars = _gaussian_field(true_fwhm)
+        assert estimate_fwhm(img, stars) == pytest.approx(true_fwhm, abs=0.35)
+
+    def test_a_small_change_is_a_small_change(self):
+        """6.0 -> 6.6 px is +10 %. Whole-pixel counting reported such a rise as
+        0 % or +33 %, which tripped a 30 % limit on one step (2026-11-29)."""
+        base = estimate_fwhm(*_gaussian_field(6.0))
+        wider = estimate_fwhm(*_gaussian_field(6.6))
+        assert 5.0 <= 100.0 * (wider - base) / base <= 15.0
+
+    def test_a_neighbour_in_the_cutout_does_not_widen_the_star(self):
+        img, stars = _gaussian_field(5.0, n=1)
+        x, y = stars[0]['x'], stars[0]['y']
+        alone = estimate_fwhm(img, stars)
+        img[y - 1:y + 2, x + 6:x + 8] = 250     # a second source on the same row
+        assert estimate_fwhm(img, stars) == pytest.approx(alone, abs=0.3)
+
+
 class TestSeeingLabel:
     """Test seeing quality labels"""
 

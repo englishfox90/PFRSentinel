@@ -44,7 +44,7 @@ class ContextPanel(QWidget):
         model_layout.addWidget(self.model_text)
         layout.addWidget(model_group, 4)
 
-        ai_group = QGroupBox("🌐 AI Pre-Label (OpenRouter)")
+        ai_group = QGroupBox("🌐 AI Pre-Label (Claude Haiku)")
         ai_group.setStyleSheet("QGroupBox { font-weight: bold; color: #0EA5E9; }")
         ai_layout = QVBoxLayout(ai_group)
         self.ai_text = QTextEdit()
@@ -57,7 +57,7 @@ class ContextPanel(QWidget):
         ai_layout.addWidget(self.ai_button)
         self.ai_all_button = QPushButton("🌐 AI pre-label all unlabeled")
         self.ai_all_button.setToolTip(
-            "Send every unlabeled frame that has no AI suggestion yet to OpenRouter, "
+            "Send every unlabeled frame that has no AI suggestion yet to Claude, "
             "several at a time. You can keep labeling while it runs.")
         self.ai_all_button.setStyleSheet("background: #075985; color: white; padding: 6px;")
         self.ai_all_button.clicked.connect(self.ai_all_requested)
@@ -87,7 +87,7 @@ class ContextPanel(QWidget):
         self.ai_button.setEnabled(not busy)
         self.ai_button.setText("⏳ Running AI…" if busy else "🌐 AI Suggest (this frame)")
         if busy:
-            self.ai_text.setText("⏳ Calling OpenRouter…")
+            self.ai_text.setText("⏳ Asking Claude…")
 
     def set_ai_all_state(self, pending: int, progress: str = ""):
         """pending = unlabeled frames still without a suggestion; progress is set while running."""

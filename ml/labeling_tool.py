@@ -15,7 +15,7 @@ Keys (Labeling tab): A/D or ←/→ navigate · Space save & next · S save ·
 R roof · 1/2/3 Clear/Partly/Overcast · C clouds · T stars · M moon · Del remove
 Keys (Batch Confirm tab): Enter confirm page · N skip page
 """
-import os
+
 import sys
 import argparse
 from pathlib import Path
@@ -36,11 +36,12 @@ from ml.labeling_io import (
 )
 from ml.calibration_store import load_calibration
 from ml.frame_prediction import load_classifiers, predict_frame, describe_prediction
-from ml.label_suggestion import to_bool
+from ml.label_suggestion import to_bool, confident_ai
 from ml.jev_review import banner_text as jev_banner_text
 from ml.labels_widget import LabelsWidget
 from ml.context_widget import ContextPanel
 from ml.tagged_image_view import TaggedImageView
+from ml.ai_labeler import AI_COST_PER_FRAME, ai_backend_label
 from ml.ai_worker import AiLabelWorker
 from ml.review_tab import ReviewTab
 from ml.batch_confirm_tab import BatchConfirmTab
@@ -51,11 +52,6 @@ from services.logger import app_logger
 
 TAB_LABELING, TAB_BATCH, TAB_REVIEW = 0, 1, 2
 IMAGE_PX = 768
-NO_KEY_HINT = (
-    "OPENROUTER_API_KEY is not set in this app's environment. Launch the tool "
-    "from a shell that has it, e.g.\n"
-    "  $env:OPENROUTER_API_KEY=\"sk-or-...\"; python ml/labeling_tool.py\n"
-    "or set it persistently with setx and restart.")
 
 
 class LabelingTool(QMainWindow):
@@ -272,19 +268,16 @@ class LabelingTool(QMainWindow):
             self._after_ai_changed()
         if failed:
             detail = error or "Unknown error"
-            hint = f"\n\n{NO_KEY_HINT}" if "OPENROUTER_API_KEY" in detail else ""
-            QMessageBox.warning(self, "AI Suggest", f"AI request failed:\n\n{detail}{hint}")
+            QMessageBox.warning(self, "AI Suggest", f"AI request failed:\n\n{detail}")
 
     def request_ai_for_unlabeled(self):
         jobs = self._ai_pending_jobs()
         if not jobs:
             return
-        if not os.getenv("OPENROUTER_API_KEY"):
-            QMessageBox.warning(self, "AI pre-label", NO_KEY_HINT)
-            return
         reply = QMessageBox.question(
             self, "AI pre-label",
-            f"Send {len(jobs)} unlabeled frame(s) to OpenRouter (~${len(jobs) * 0.0008:.2f})?\n\n"
+            f"Send {len(jobs)} unlabeled frame(s) to {ai_backend_label()} "
+            f"(~${len(jobs) * AI_COST_PER_FRAME:.2f})?\n\n"
             f"Runs in the background, image-only (no hints). You can keep labeling.",
             QMessageBox.Yes | QMessageBox.No)
         if reply != QMessageBox.Yes:
@@ -300,9 +293,10 @@ class LabelingTool(QMainWindow):
     def _on_ai_all_done(self, labelled: int, failed: int, error: str):
         # `completed` is emitted from inside run(); the thread may not have returned yet.
         join_worker(self._ai_all_worker)
+        usage = self._ai_all_worker.tally.summary()
         self._ai_all_worker = None
         self._after_ai_changed()
-        msg = f"AI pre-labelled {labelled} frame(s); {failed} failed."
+        msg = f"AI pre-labelled {labelled} frame(s); {failed} failed.\n\nUsage: {usage}"
         if failed and error:
             msg += f"\n\nLast error: {error}"
         QMessageBox.information(self, "AI pre-label", msg)
@@ -466,7 +460,7 @@ class LabelingTool(QMainWindow):
             self.mismatch_banner.setVisible(True)
             return
 
-        ai = cal.get('ai_suggestion')
+        ai = confident_ai(cal)
         rs = cal.get('roof_state', {})
         if ai and rs.get('available') and rs.get('roof_open') is not None:
             ai_open = bool(ai.get('roof_open'))

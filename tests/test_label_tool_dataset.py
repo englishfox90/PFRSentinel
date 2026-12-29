@@ -97,6 +97,21 @@ def test_ai_sky_is_ignored_when_the_ai_thought_the_roof_was_closed():
     assert sug['clouds_visible'] is True and sug['star_density'] == 0.4
 
 
+def test_a_low_confidence_ai_roof_call_is_no_vote():
+    unsure = {'roof_open': True, 'roof_confidence': 0.6, 'sky_condition': 'Clear'}
+    assert roof_votes({'ai_suggestion': unsure}) == {}
+    sug = suggest_labels({**_nina(False), 'ai_suggestion': unsure})
+    assert sug['roof_votes'] == {'NINA': False} and sug['agreed'] is False
+    sure = {**unsure, 'roof_confidence': 0.7}
+    assert roof_votes({'ai_suggestion': sure}) == {'AI': True}
+
+
+def test_a_low_confidence_ai_call_fills_no_sky():
+    unsure = {'roof_open': True, 'roof_confidence': 0.5, 'sky_condition': 'Overcast'}
+    sug = suggest_labels({**_nina(True), 'ai_suggestion': unsure})
+    assert sug['sky_source'] != 'AI'
+
+
 def test_no_sources_falls_back_to_the_corner_ratio():
     assert suggest_labels({'corner_analysis': {'corner_to_center_ratio': 0.5}})['roof_open'] is True
     assert suggest_labels({})['roof_source'] == 'corner ratio'

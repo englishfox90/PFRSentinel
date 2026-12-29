@@ -11,6 +11,7 @@ import threading
 from typing import Optional, List, Dict, Callable, Any
 from .camera_config import verify_camera_identity, configure_camera, wait_for_controls_ready
 from .camera_utils import call_with_timeout, SDKTimeoutError
+from . import connect_failure_text as failure_text
 from .sdk_lock import SDK_LOCK
 
 # Hard upper bounds (seconds) on blocking ZWO SDK C-calls. These calls cannot
@@ -49,7 +50,7 @@ class CameraConnection:
         Initialize connection manager.
 
         Args:
-            sdk_path: Path to ASICamera2.dll (optional, will search defaults)
+            sdk_path: Path to the ZWO SDK library (optional, will search defaults)
             logger: Callback function for logging messages
         """
         self.sdk_path = sdk_path
@@ -66,6 +67,8 @@ class CameraConnection:
         # Stable hardware serial of the currently-connected camera (the
         # authoritative identity; index/name are non-unique/unstable).
         self.camera_serial: Optional[str] = None
+        # Why the last connect / reconnect failed, for the user ('' after success).
+        self.last_error: str = ''
 
         # Camera capabilities (populated on connect)
         self.camera_info: dict = {}
@@ -153,22 +156,21 @@ class CameraConnection:
             self.asi = asi
             self.log("zwoasi module imported successfully")
 
-            if self.sdk_path and os.path.exists(self.sdk_path):
-                self.log(f"Attempting SDK init with configured path: {self.sdk_path}")
-                asi.init(self.sdk_path)
-                self.log(f"✓ ZWO SDK initialized successfully from: {self.sdk_path}")
-            else:
-                # Try default locations
-                self.log("SDK path not configured or not found, trying default location")
-                if os.path.exists('ASICamera2.dll'):
-                    self.log("Found ASICamera2.dll in application directory")
-                    asi.init('ASICamera2.dll')
-                    self.log("✓ ZWO SDK initialized from: ASICamera2.dll")
-                else:
-                    self.log("ERROR: ASICamera2.dll not found in application directory")
-                    self.log("Please configure SDK path in Capture tab settings")
-                    return False
+            from ..zwo_sdk_library import missing_library_help, resolve_library_path
+            library_path = resolve_library_path(self.sdk_path)
+            if library_path is None:
+                for line in missing_library_help():
+                    self.log(line)
+                return False
+            if self.sdk_path and os.path.abspath(self.sdk_path) != library_path:
+                self.log(f"Configured SDK path not found ({self.sdk_path}); using {library_path}")
 
+            self.log(f"Attempting SDK init from: {library_path}")
+            asi.init(library_path)
+            self.log(f"✓ ZWO SDK initialized successfully from: {library_path}")
+
+            from .linux_usb_preflight import log_linux_usb_warnings
+            log_linux_usb_warnings(self.log)
             return True
 
         except ImportError as e:
@@ -263,11 +265,13 @@ class CameraConnection:
             True if successful, False otherwise
         """
         self.log(f"=== Connecting to Camera (Index: {camera_index}) ===")
+        self.last_error = ''
 
         if not self.asi:
             self.log("SDK not initialized, initializing now...")
             if not self.initialize_sdk():
                 self.log("Connection failed: SDK initialization failed")
+                self.last_error = failure_text.SDK_INIT_FAILED
                 return False
 
         try:
@@ -358,6 +362,7 @@ class CameraConnection:
                         f"{camera_info['PixelSize']}µm)"
                     )
                     self.log("  Closing wrong camera and failing connection.")
+                    self.last_error = failure_text.name_mismatch(expected, actual, camera_index)
                     try:
                         self.camera.close()
                     except Exception:
@@ -380,6 +385,7 @@ class CameraConnection:
                     f"{expected_camera_serial} at index {camera_index}, but SDK "
                     f"returned {actual_serial}. Closing wrong camera and failing."
                 )
+                self.last_error = failure_text.serial_mismatch(actual_name)
                 try:
                     self.camera.close()
                 except Exception:
@@ -459,6 +465,7 @@ class CameraConnection:
 
         except Exception as e:
             self.log(f"✗ ERROR connecting to camera: {e}")
+            self.last_error = failure_text.describe_connect_failure(e)
             import traceback
             self.log(f"Stack trace: {traceback.format_exc()}")
 

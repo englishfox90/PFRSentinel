@@ -4,7 +4,8 @@ zwoasi>=0.2.0
 numpy>=2.5.3
 opencv-python>=5.0.0.93
 requests>=2.34.2
-platformdirs>=4.4.0  # Cross-platform app-data root (services/utils_paths.py).
+ifaddr==0.2.0  # Alpaca discovery: each interface's directed broadcast (pure Python, MIT)
+platformdirs>=4.14.10  # Cross-platform app-data root (services/utils_paths.py).
 # Floor is the oldest release declaring Python 3.13 support; 4.0.0 predates it.
 astral>=3.2  # Accurate sunrise/sunset/twilight calculations
 scipy>=1.18.1  # Fisheye lens calibration (scipy.optimize.least_squares)
@@ -14,20 +15,20 @@ astropy>=8.0.1  # FITS file support for ML data contribution
 # Pinned to the version the installer ships. CI installs from this file, so an
 # unpinned range tested 6.11 while users ran 6.10 — and 6.11 changed QLocalSocket
 # behaviour on Windows (single-instance guard). Bump deliberately, with a test run.
-PySide6==6.11.2
+PySide6==6.11.3
 PySide6-Fluent-Widgets[full]>=1.11.3
 QtAwesome>=1.4.2  # Material Design Icons (nav rail, all-sky settings)
 
 # Analytics + observability (PostHog events + log forwarding)
 posthog>=7.60.1
 opentelemetry-sdk>=1.20.0          # OTLP log pipeline (services/posthog_logs.py)
-opentelemetry-exporter-otlp-proto-http>=1.20.0  # ships app logs to PostHog
+opentelemetry-exporter-otlp-proto-http>=1.45.0  # ships app logs to PostHog
 
 # ML inference (lightweight ONNX runtime for production)
 onnxruntime>=1.16.0
 
 # YouTube timelapse uploads
-google-api-python-client>=2.0.0
-google-auth-oauthlib>=1.0.0
+google-api-python-client>=2.201.0
+google-auth-oauthlib>=1.5.0
 google-auth-httplib2>=0.2.0
 uritemplate>=4.1.0

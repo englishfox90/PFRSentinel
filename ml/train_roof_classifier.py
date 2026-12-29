@@ -37,9 +37,11 @@ except ImportError:
 try:
     from ml.image_preprocess import resize_for_model
     from ml.dataset_files import iter_calibration_files
+    from ml.dataset_split import split_by_night, describe_split, night_key
 except ImportError:  # run as a script: ml/ is on path, not the project root
     from image_preprocess import resize_for_model
     from dataset_files import iter_calibration_files
+    from dataset_split import split_by_night, describe_split, night_key
 
 try:
     from astropy.io import fits
@@ -50,7 +52,6 @@ except ImportError:
     sys.exit(1)
 
 try:
-    from sklearn.model_selection import train_test_split
     from sklearn.metrics import classification_report, confusion_matrix
     SKLEARN_AVAILABLE = True
 except ImportError:
@@ -253,6 +254,17 @@ class RoofClassifierCNN(nn.Module):
 # Training
 # ============================================================================
 
+# Fractions of each camera's nights held out. Validation 0.12 of all nights is the
+# old 0.15 of what the 0.2 test split left.
+ROOF_TEST_FRAC = 0.2
+ROOF_VAL_FRAC = 0.12
+
+
+def roof_split(samples: list):
+    """(train, val, test) by whole observing night, held-out nights spread per camera."""
+    return split_by_night(samples, ROOF_TEST_FRAC, ROOF_VAL_FRAC)
+
+
 def load_dataset(data_dir: Path) -> list:
     """Load all labeled samples from data directory."""
     samples = []
@@ -284,6 +296,8 @@ def load_dataset(data_dir: Path) -> list:
                 'fits_path': fits_path,
                 'cal_path': cal_file,
                 'label': labels.get('roof_open', False),
+                'camera': cal_data.get('camera', 'unknown'),
+                'timestamp': timestamp,
                 'metadata': {
                     'corner_to_center_ratio': ca.get('corner_to_center_ratio', 1.0),
                     'median_lum': st.get('median_lum', 0.0),
@@ -392,16 +406,10 @@ def main():
     print(f"Found {len(samples)} labeled samples: {n_open} open, {n_closed} closed")
     
     # Split into train/val/test
-    train_samples, test_samples = train_test_split(
-        samples, test_size=0.2, random_state=42,
-        stratify=[s['label'] for s in samples]
-    )
-    train_samples, val_samples = train_test_split(
-        train_samples, test_size=0.15, random_state=42,
-        stratify=[s['label'] for s in train_samples]
-    )
-    
-    print(f"Split: {len(train_samples)} train, {len(val_samples)} val, {len(test_samples)} test")
+    train_samples, val_samples, test_samples = roof_split(samples)
+    print(f"Split by night: {len(train_samples)} train, {len(val_samples)} val, {len(test_samples)} test")
+    print(describe_split({'train': train_samples, 'val': val_samples, 'test': test_samples},
+                         label=lambda s: 'open' if s['label'] else 'closed'))
     
     # Create datasets
     train_dataset = RoofDataset(train_samples, image_size=args.image_size, augment=True)
@@ -498,6 +506,11 @@ def main():
     print(f"              Closed  Open")
     print(f"Actual Closed   {cm[0,0]:4d}  {cm[0,1]:4d}")
     print(f"       Open     {cm[1,0]:4d}  {cm[1,1]:4d}")
+    print("\nTest accuracy per camera (unseen nights):")
+    for cam in sorted({night_key(s)[0] for s in test_samples}):
+        idx = [i for i, s in enumerate(test_samples) if night_key(s)[0] == cam]
+        acc = float(np.mean(preds[idx] == labels[idx]))
+        print(f"  {cam:14} {acc*100:5.1f}%  ({len(idx)} frames)")
     
     print(f"\nModel saved to: {args.output}")
     

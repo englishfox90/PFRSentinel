@@ -12,13 +12,17 @@ ML analysis is a Beta feature and is off by default. Turn it on with **Enable ML
 
 Decides whether the roof is open or closed from the pier camera image.
 
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> The roof classifier is now built on DINOv2, an image model pretrained by Meta on 142 million photos, with its last layers trained on pier camera frames from several observatories. Its strength is rigs it has never seen: with a whole camera left out of training it still read that camera's frames 98.8–100% right, where the previous model fell to 78% on one of them. It looks at the image only; the context values below are no longer used for the roof. The model file is 22.5 MB and takes about 25 ms per frame.
+
 | Property | Value |
 |----------|-------|
-| Input | Frame reduced to 128x128 greyscale, plus 4 context values |
+| Input | Frame reduced to 256x256 greyscale (centre-cropped to a square first) |
 | Output | Open or Closed, with a confidence percentage |
-| Accuracy | 99.8% on a held-out test set of 1,120 frames, and 327 of 327 on frames added after the June model (September 27, 2026 model) |
+| Accuracy | 99.9% on 1,413 test frames from three cameras, taken on nights the model never trained on (December 8, 2026 model) |
 
-Alongside the image, the model uses:
+In version 3.8.0 and earlier the roof model is a small network that reads a 128x128 frame plus four context values:
 
 | Context value | Description |
 |---------------|-------------|
@@ -27,19 +31,23 @@ Alongside the image, the model uses:
 | Night flag | Whether it is astronomical night at your location (sun more than 18° below the horizon), from the latitude and longitude in [Weather Setup](Weather-Setup). With no location set, the PC clock between 22:00 and 05:00. |
 | Hour | Hour of day from the PC clock. |
 
-> **New in the next release** — not available in version 3.7.7 or earlier.
->
-> The night flag follows real twilight at the observatory. Earlier versions used the PC clock (20:00 to 06:00), which disagrees with the sky by up to several hours depending on season and latitude, and this flag is what tips a borderline frame. Set your location under Weather Setup for it to apply. The September 27, 2026 models were trained with the corrected flag; the models shipped before that were trained on the clock-based one, for which the corrected flag is still closer to what they learned than the clock was.
+The sky classifier still uses these values; see below.
 
 ### Sky Classifier
 
 Assesses the sky. It only runs when the roof classifier reports Open, because with the roof closed the camera can't see the sky.
 
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> The sky classifier now reads the same DINOv2 image features the roof classifier computes, so both come from one pass over the frame and sky adds about a millisecond. On nights neither model had trained on it is right 89% of the time against 87% for the previous model, and Partly Cloudy goes from 52 to 68 of 93 test frames. With a whole camera left out of training it held 91% where the previous model fell to 72%. It looks at the image only; the context values below are no longer used. The model file is 0.8 MB.
+
+The table and context values below describe the sky classifier in version 3.8.0 and earlier.
+
 | Property | Value |
 |----------|-------|
 | Input | Frame reduced to 384x384 greyscale, plus 6 context values |
 | Output | Sky condition, whether stars are visible, star density, whether the moon is visible |
-| Accuracy (sky condition) | 93.2% overall on a held-out test set of 340 frames: Clear 95.4% (269 of 282), Partly Cloudy 39 of 47, Overcast 9 of 11; 86.0% on the 93 test frames added after the June model (September 27, 2026 model) |
+| Accuracy (sky condition) | 90.3% overall on a held-out test set of 472 frames from three cameras: Clear 95.5% (360 of 377), Partly Cloudy 55 of 79, Overcast 11 of 16; 88.7% on the 141 test frames added since the September 27, 2026 model, against 75.2% for that model (December 5, 2026 model) |
 
 > **New in the next release** — not available in version 3.7.7 or earlier.
 >
@@ -67,10 +75,14 @@ Non-square frames are centre-cropped to a square before they are reduced, so the
 
 ## Accuracy and Limitations
 
-- **Trained on one observatory.** Both models were trained on frames from a single pier camera (a ZWO ASI676MC with square frames). Other cameras, lenses, fields of view and enclosures may give noticeably different results. Watch the predictions for a few nights before relying on them.
+- **Trained on three pier cameras.** Both models were trained on frames from a ZWO ASI676MC (square frames) and two community rigs with wide frames, a ZWO ASI662MC and a ZWO ASI678MC. Other cameras, lenses, fields of view and enclosures may give noticeably different results. Watch the predictions for a few nights before relying on them.
+
+  > **New in the next release** — not available in version 3.8.0 or earlier.
+  >
+  > The December 5, 2026 models add the ASI662MC and ASI678MC rigs. The September model had never seen an ASI678MC and read most of its closed-roof frames as open; the new roof model gets 91 of 92 of that camera's test frames right, against 69 for the September model.
 - **Overexposure hurts roof detection.** In testing, the roof classifier's remaining errors were overexposed frames, typically bright daytime frames with the roof open. Bright moonlight on its own was not a significant cause of errors.
 - **Moonlit clear nights can read as Partly Cloudy.** Moon glow and twilight wash out the sky in a way that looks like thin cloud. Much of the training data carries the same ambiguity, so treat Partly Cloudy on a bright-moon night with caution.
-- **Partly Cloudy is the weakest class.** The September 27, 2026 model was right on 39 of 47 test frames (83%), up from about 65% for the June model, but thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
+- **Partly Cloudy is the weakest class.** The December 8, 2026 model is right on 68 of 93 test frames from unseen nights (73%); the December 5 model got 55 of 79 (70%) on a test set that shared nights with its training. Thin cloud against a clear sky is a judgement call even for a person, and the labels carry that ambiguity. Overcast has only a handful of test frames, so its score is not a reliable estimate.
 - **Time features use the PC clock.** Make sure the observatory PC's time and time zone are correct.
 - **The models see the raw frame.** Predictions are made before stretching, brightness and overlays, so image processing settings don't affect them. Very underexposed or overexposed raw frames do.
 
@@ -115,6 +127,12 @@ The roof reading is now corroborated by the frame itself. A frame flagged as sen
 
 The [Meteor Detection](Meteor-Detection) roof check is separate and does not follow this setting or the star check. With ML analysis on, meteor detection pauses whenever the roof is not reported Open, which includes Closed and uncertain (`N/A`) readings, and also when only the sky model loaded. See [Meteor Detection](Meteor-Detection#roof-gate) for details. The roof change notifications, the timelapse roof mode and the ASCOM safety file likewise follow the roof classifier alone.
 
+### Imaging Conditions
+
+> **New in the next release** — not available in version 3.8.0 or earlier.
+
+The roof reading and the sky class feed the [imaging conditions](Imaging-Conditions) verdict the NINA plugin uses to pause a sequence under cloud, in camera and Directory Watch mode alike. Without ML the verdict has no roof reading, so turn off `require_roof_open` if your camera has no roof; see [Imaging Conditions](Imaging-Conditions#settings).
+
 ### Roof Change Notifications
 
 [Discord](Discord-Integration) and [Hermes](Hermes-Notifications) can post a message when the roof opens or closes. A change is only reported after two consecutive frames agree, so a single misread frame doesn't trigger a notification.
@@ -129,12 +147,14 @@ The [Image Library](Image-Library) stores the roof and sky results with each fra
 
 ### ASCOM Safety File (NINA Integration)
 
-PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in ZWO Camera mode only.
+> **New in the next release** — not available in version 3.8.0 or earlier. Both settings are in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab. In 3.8.0 and earlier they are in the ML Models card on Image Processing, labelled **ASCOM Safety File** and **File Path**.
+
+PFR Sentinel can write the roof status to a text file watched by NINA's **GenericFile** safety monitor, so NINA can react when the roof closes. The file is written in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera) from the next release), not in Directory Watch mode.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| **ASCOM Safety File** | Off | Write roof status to the file. |
-| **File Path** | `%LOCALAPPDATA%\PFRSentinel\RoofStatusFile.txt` | The file NINA monitors. Type a path or use **Browse**. |
+| **ASCOM safety file** | Off | Write roof status to the file. |
+| **File path** | `%LOCALAPPDATA%\PFRSentinel\RoofStatusFile.txt` | The file NINA monitors. Type a path or use **Browse**. |
 
 File format:
 
@@ -162,6 +182,32 @@ The file is designed to fail safe:
 
 Because the file only changes when frames are processed, it can only be as current as your capture interval.
 
+### Alpaca Safety Monitor
+
+Added in version v3.8.0. From the next release it is set up in the **Roof Safety Monitor** card on the [NINA & ASCOM](NINA-and-ASCOM) tab; in 3.8.0 it is in the ML Models card on Image Processing.
+
+PFR Sentinel can also serve the roof status as an **ASCOM Alpaca SafetyMonitor**, so any Alpaca client can use it directly: NINA (ASCOM Alpaca safety monitor), INDIGO A1 (ASCOM Alpaca Client driver), and others on Windows, macOS or Linux. No file or shared folder is needed. Like the file, it is fed in camera capture mode only (ZWO Camera, or [Alpaca Camera](Alpaca-Camera) from the next release). If your Alpaca camera's server also uses port 11111, see [Port 11111](Alpaca-Camera#port-11111-and-pfrs-own-safety-monitor).
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| **Alpaca SafetyMonitor** | Off | Serve the roof status on the network as an Alpaca device named **PFR Sentinel Roof**. Underneath, the card shows the address it listens on ("Listening on 127.0.0.1:11111 …") and how to add it in NINA. |
+| **Safe when** | Roof is open | What the device reports as safe. **Roof is open** follows the roof classifier, with the rules below. **Imaging conditions are OK** follows the [Imaging Conditions](Imaging-Conditions) grade instead: safe only while it reads OK (roof open and a sky worth imaging), unsafe while it is paused, recovering, switched off, or has had no recent frame. With this choice cloud makes NINA's safety triggers fire too, so check what your sequence does when the monitor goes unsafe (park, close the dome) before choosing it. Config key `verdict_source`: `roof` or `imaging_conditions`. |
+
+By default it listens on **this computer only**, at `127.0.0.1:11111`. In a client on the same computer, add the server by hand as `127.0.0.1:11111`.
+
+To share it with other machines, for example NINA on a separate PC, set `bind` to `0.0.0.0` (every network interface) or to one of this computer's addresses under `ml_models.alpaca_safety_monitor` in `config.json`. It then also answers Alpaca discovery (UDP port 32227) on that address, so clients on the network can find it on their own. Anyone who can reach that address can read the roof status and connect or disconnect the device, so only share it on a network you trust. The same config block sets the port, discovery and the staleness limit.
+
+> **New in the next release** — **Safe when** is not available in version 3.8.0 or earlier.
+
+With **Roof is open** it follows the same fail-safe rules as the file:
+
+- **Only a confident Open is safe**, at the same 70% confidence, and only after **two consecutive frames** agree. A Closed reading, a low-confidence reading, or a frame where ML is off or failed all count as unsafe.
+- **Starts unsafe.** It reports unsafe when PFR Sentinel starts and whenever it is switched back on, until two new confident Open frames arrive.
+- **Goes unsafe when frames stop.** If no frame has been processed for 10 minutes (camera stopped, capture stalled), it reports unsafe until frames return. Keep your capture interval well under that.
+- **Unsafe while disconnected.** As the Alpaca standard requires, a client that has not connected the device reads it as unsafe.
+
+It runs alongside the ASCOM safety file. You can use either or both, and each makes its own decision from the same frames.
+
 ---
 
 ## Runtime
@@ -177,7 +223,11 @@ The models ship with the application and run with ONNX Runtime. They load when y
 | ✗ Error: ... | Something went wrong while checking the models; the start of the error is shown |
 | Disabled | ML analysis is off |
 
-In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models only provide the [overlay tokens](#overlay-tokens): the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
+In ZWO Camera mode, ML results drive everything on this page. In Directory Watch mode the models provide the [overlay tokens](#overlay-tokens) and, from the next release, the roof and sky readings for [imaging conditions](#imaging-conditions); the Live Monitoring tiles, roof change notifications, the ASCOM safety file, the timelapse and meteor detection roof checks, and data contribution are ZWO Camera mode features.
+
+> **New in the next release** — not available in version 3.8.0 or earlier.
+>
+> If a newer model file is missing or won't load, PFR Sentinel falls back to the older model and writes a warning to the log. The sky model is also tied to the roof model it was trained with: if the two don't match, the older sky model is used. To see which models are running, look for `ML Service: Loaded roof classifier from roof_classifier_v2.onnx` (and the sky line) near the top of the log, or read `ml_models` in the [web server's](Web-Server) `/status`. `roof_classifier_v1` there means the older roof model is deciding Open or Closed, and it is less reliable on an observatory it was not trained on. If a model starts failing on frames, one warning is logged, and a line follows when it works again.
 
 Development builds can additionally save per-frame calibration data (FITS and JSON files with the model predictions) for retraining. That is a developer tool and is not part of the released application.
 

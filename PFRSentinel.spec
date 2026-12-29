@@ -231,7 +231,6 @@ except Exception as e:
 # ============================================================================
 
 added_files = [
-    ('ASICamera2.dll', '.'),
     ('version.py', '.'),
     ('assets/app_icon.ico', 'assets'),
     ('assets/app_icon.png', 'assets'),
@@ -243,22 +242,68 @@ added_files = [
     # Heading font for the Halloween special theme (ui/theme/special_themes.py)
     ('assets/fonts/Creepster-Regular.ttf', 'assets/fonts'),
     ('assets/fonts/OFL-Creepster.txt', 'assets/fonts'),
+    # Heading font for the Christmas special theme. Apache 2.0; the licence ships beside it.
+    ('assets/fonts/MountainsofChristmas-Bold.ttf', 'assets/fonts'),
+    ('assets/fonts/Apache-MountainsofChristmas.txt', 'assets/fonts'),
     # ML models (ONNX format for production)
+    # v2 = DINOv2 roof model (Apache 2.0, licence beside it); v1 is the fallback
+    ('ml/models/roof_classifier_v2.onnx', 'ml/models'),
+    ('ml/models/LICENSE-dinov2.txt', 'ml/models'),
     ('ml/models/roof_classifier_v1.onnx', 'ml/models'),
+    # sky v2 = a small head on the roof v2 model's DINOv2 features; v1 is the fallback
+    ('ml/models/sky_classifier_v2.onnx', 'ml/models'),
     ('ml/models/sky_classifier_v1.onnx', 'ml/models'),
     # All-sky overlay catalog data
     ('star_data/bsc5-short.json', 'star_data'),
     ('star_data/messier_list.json', 'star_data'),
     ('star_data/NGC.csv', 'star_data'),
     ('star_data/constellations.json', 'star_data'),
-    # NINA Advanced Sequencer helpers. Shipped as loose scripts (not frozen)
-    # because the user points a NINA "External Script" instruction at the .bat
-    # by path — it has to exist on disk next to the install.
-    ('scripts/nina/Invoke-SentinelCapture.ps1', 'scripts/nina'),
-    ('scripts/nina/sentinel-capture-start.bat', 'scripts/nina'),
-    ('scripts/nina/sentinel-capture-stop.bat', 'scripts/nina'),
-    ('scripts/nina/README.md', 'scripts/nina'),
 ]
+
+if IS_WINDOWS:
+    added_files += [
+        ('ASICamera2.dll', '.'),
+        # NINA Advanced Sequencer helpers. Shipped as loose scripts (not frozen)
+        # because the user points a NINA "External Script" instruction at the
+        # .bat by path — it has to exist on disk next to the install. NINA is
+        # Windows-only, so they are too.
+        ('scripts/nina/Invoke-SentinelCapture.ps1', 'scripts/nina'),
+        ('scripts/nina/sentinel-capture-start.bat', 'scripts/nina'),
+        ('scripts/nina/sentinel-capture-stop.bat', 'scripts/nina'),
+        ('scripts/nina/README.md', 'scripts/nina'),
+    ]
+
+# ZWO SDK for macOS, staged by scripts/ci/stage_zwo_sdk_macos.py from the
+# committed universal libASICamera2.dylib: the arm64 slice, Homebrew libusb
+# beside it, its libusb reference made @rpath-relative, re-signed. The
+# committed file itself is never bundled: its arm64 slice links libusb at an
+# absolute Homebrew path the user's Mac may not have. Binaries rather than
+# datas, so PyInstaller's macOS pass rewrites and re-signs them with everything
+# else. Conditional like the NINA DLL: without it the app still runs, and the
+# Capture tab can be pointed at a library installed elsewhere.
+#
+# Linux keeps the rule from #39: ZWO's .so is a per-CPU download, bundled only
+# when the builder dropped it at the repo root.
+zwo_binaries = []
+if sys.platform.startswith('linux'):
+    if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(SPEC)), 'libASICamera2.so')):
+        added_files.append(('libASICamera2.so', '.'))
+        print("[OK] ZWO SDK: bundled libASICamera2.so")
+    else:
+        print("[WARN] libASICamera2.so not found at the repo root "
+              "- building WITHOUT a bundled ZWO SDK")
+elif sys.platform == 'darwin':
+    _zwo_dir = os.path.join(os.path.dirname(os.path.abspath(SPEC)), 'build', 'zwo-macos')
+    _zwo_libs = ['libASICamera2.dylib', 'libusb-1.0.0.dylib']
+    if all(os.path.isfile(os.path.join(_zwo_dir, lib)) for lib in _zwo_libs):
+        zwo_binaries = [(os.path.join(_zwo_dir, lib), '.') for lib in _zwo_libs]
+        for notice in ('ZWO-LICENSE.txt', 'libusb-COPYING.txt'):
+            if os.path.isfile(os.path.join(_zwo_dir, notice)):
+                added_files.append((os.path.join(_zwo_dir, notice), 'licenses'))
+        print("[OK] ZWO SDK (macOS): bundled")
+    else:
+        print("[WARN] ZWO SDK not staged in build/zwo-macos - building WITHOUT camera "
+              "support; run scripts/ci/stage_zwo_sdk_macos.py first")
 
 # NINA plugin DLL — built by build_sentinel.bat from nina-plugin/ and staged
 # here. Conditional: PyInstaller aborts the whole build on a datas entry whose
@@ -321,6 +366,16 @@ hiddenimports = [
     
     # --- ZWO Camera (optional, fails gracefully) ---
     'zwoasi',
+
+    # --- ASCOM Alpaca camera (imported lazily by session_factory) ---
+    'services.camera.alpaca', 'services.camera.alpaca.alpaca_camera',
+    'services.camera.alpaca.alpaca_capture_frame', 'services.camera.alpaca.alpaca_connection',
+    'services.camera.alpaca.alpaca_device', 'services.camera.alpaca.alpaca_probe',
+    'services.camera.alpaca.alpaca_download', 'services.camera.alpaca.alpaca_shared_camera',
+    'services.camera.alpaca.alpaca_frame_budget', 'services.camera.alpaca.alpaca_static_info',
+    'services.camera.alpaca.alpaca_warnings',
+    # Discovery's per-interface broadcasts (pure Python; picks a backend per OS).
+    'ifaddr', 'ifaddr._shared', 'ifaddr._win32', 'ifaddr._posix',
     
     # --- Package management (Python 3.13 compatibility) ---
     'importlib.metadata', 'importlib.resources',
@@ -356,7 +411,7 @@ hiddenimports = [
     'ui.controllers', 'ui.system_tray_qt',
     
     # --- ML modules ---
-    'ml', 'ml.roof_classifier', 'ml.sky_classifier',
+    'ml', 'ml.roof_classifier', 'ml.roof_classifier_dino', 'ml.sky_classifier', 'ml.sky_classifier_dino',
     'onnxruntime',
 ] + fluent_hiddenimports + requests_hiddenimports + jaraco_hiddenimports + platformdirs_hiddenimports + onnx_hiddenimports + posthog_hiddenimports + backoff_hiddenimports + otel_hiddenimports + scipy_hiddenimports + google_hiddenimports
 
@@ -364,10 +419,20 @@ hiddenimports = [
 # ANALYSIS
 # ============================================================================
 
+# macOS: keep OpenCV's Python package in the PYZ archive. The cv2 hook collects
+# it as source ('py'), and in an .app PyInstaller moves source files to
+# Contents/Resources, leaving symlinks in Contents/Frameworks beside the
+# compiled extension. cv2's loader finds itself with os.path.realpath(__file__),
+# follows the symlink into Resources, can't see the extension there, re-imports
+# the package and dies with "recursion is detected during loading of cv2
+# binary extensions". From the archive, __file__ sits in Frameworks/cv2 next to
+# the extension. Overrides the hook; Windows keeps the hook's default.
+module_collection_mode = {'cv2': 'pyz'} if sys.platform == 'darwin' else {}
+
 a = Analysis(
     ['main.py'],
     pathex=[],
-    binaries=fluent_binaries + requests_binaries + jaraco_binaries + platformdirs_binaries + onnx_binaries + xml_binaries + posthog_binaries + backoff_binaries + otel_binaries + scipy_binaries + google_binaries,
+    binaries=zwo_binaries + fluent_binaries + requests_binaries + jaraco_binaries + platformdirs_binaries + onnx_binaries + xml_binaries + posthog_binaries + backoff_binaries + otel_binaries + scipy_binaries + google_binaries,
     datas=added_files + fluent_datas + requests_datas + jaraco_datas + platformdirs_datas + onnx_datas + posthog_datas + backoff_datas + otel_datas + scipy_datas + google_datas,
     hiddenimports=hiddenimports,
     hookspath=[],
@@ -424,6 +489,7 @@ a = Analysis(
     win_private_assemblies=False,
     cipher=block_cipher,
     noarchive=False,
+    module_collection_mode=module_collection_mode,
 )
 
 # ============================================================================
@@ -473,3 +539,28 @@ coll = COLLECT(
     upx_exclude=[],
     name='PFRSentinel',
 )
+
+# macOS: wrap the folder in an application bundle. Info.plist versions must be
+# numeric, so a dev build's "3.7.10-dev.4" becomes 3.7.10 (short) and
+# 3.7.10.4 (build), the same split the Windows FileVersion uses.
+if sys.platform == 'darwin':
+    app = BUNDLE(
+        coll,
+        name='PFR Sentinel.app',
+        icon=app_icon,
+        bundle_identifier='com.pfrsentinel.app',
+        version='.'.join(str(p) for p in version_tuple[:3]),
+        info_plist={
+            'CFBundleDisplayName': 'PFR Sentinel',
+            'CFBundleName': 'PFR Sentinel',
+            'CFBundleVersion': file_version_str,
+            'CFBundleShortVersionString': '.'.join(str(p) for p in version_tuple[:3]),
+            'NSHighResolutionCapable': True,
+            'NSHumanReadableCopyright': 'Copyright © Paul Fox-Reeks',
+            # The web output and control API listen on the LAN; macOS 15 asks
+            # the user before allowing that and shows this reason.
+            'NSLocalNetworkUsageDescription':
+                'PFR Sentinel serves the latest image and its status to other '
+                'devices on your network when the web output is on.',
+        },
+    )

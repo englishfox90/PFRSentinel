@@ -20,9 +20,12 @@ from the weather service is the fallback for "clear" when the sky model is N/A.
 import re
 from datetime import datetime, timedelta
 
+from .grade_summary import summarize_grades
+
 # A frame captured before local noon belongs to the previous calendar day's
 # night (the run that started the evening before).
-_NIGHT_CUTOFF_HOUR = 12
+NIGHT_CUTOFF_HOUR = 12
+_NIGHT_CUTOFF_HOUR = NIGHT_CUTOFF_HOUR  # old private name, kept for existing callers
 
 # A break between consecutive frames longer than this counts as a capture gap —
 # an event worth surfacing (capture stopped, app restart), not normal cadence.
@@ -47,7 +50,7 @@ _TEMP_RE = re.compile(r"-?\d+(?:\.\d+)?")
 def night_key(epoch):
     """Local 'YYYY-MM-DD' key for the night a capture epoch belongs to."""
     dt = datetime.fromtimestamp(int(epoch))
-    if dt.hour < _NIGHT_CUTOFF_HOUR:
+    if dt.hour < NIGHT_CUTOFF_HOUR:
         dt = dt - timedelta(days=1)
     return dt.strftime("%Y-%m-%d")
 
@@ -197,7 +200,9 @@ def summarize_sessions(index, since=None):
 
     Each summary dict has: ``key, start_epoch, end_epoch, frame_count,
     cover_id, min_temp_c, max_temp_c, gaps, max_gap_seconds, band, clear_pct,
-    roof_closed``.
+    roof_closed``, plus the imaging-conditions figures of
+    ``grade_summary.summarize_grades`` (``graded_count, ok_count, ok_pct,
+    top_reason, top_reason_count``).
     """
     rows = index.brief_rows(since=since)  # ascending by captured_at
     groups = {}
@@ -235,6 +240,7 @@ def summarize_sessions(index, since=None):
             "max_stars": max(star_counts) if star_counts else None,
             "best_seeing": seeing_label,
             "best_fwhm": seeing_fwhm,
+            **summarize_grades(grp),
         })
     sessions.sort(key=lambda s: s["start_epoch"], reverse=True)
     return sessions

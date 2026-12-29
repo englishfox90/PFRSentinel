@@ -496,10 +496,11 @@ class ReviewTab(QWidget):
             QMessageBox.information(self, "Run AI", "No filtered rows have a lum frame to send.")
             return
 
-        est = len(jobs) * 0.0008
+        from .ai_labeler import AI_COST_PER_FRAME, ai_backend_label
+        est = len(jobs) * AI_COST_PER_FRAME
         reply = QMessageBox.question(
             self, "Run AI on filtered",
-            f"Send {len(jobs)} frame(s) to OpenRouter (~${est:.2f})?\n\n"
+            f"Send {len(jobs)} frame(s) to {ai_backend_label()} (~${est:.2f})?\n\n"
             f"This overwrites any existing AI suggestion on these frames and runs "
             f"image-only (no hints).",
             QMessageBox.Yes | QMessageBox.No
@@ -533,9 +534,9 @@ class ReviewTab(QWidget):
         self.filter_combo.setEnabled(True)
         self.ai_progress.setVisible(False)
         msg = f"AI labelled {labelled} frame(s); {failed} failed."
+        if self._batch_worker is not None:
+            msg += f"\n\nUsage: {self._batch_worker.tally.summary()}"
         if failed and error:
             msg += f"\n\nLast error: {error}"
-            if "OPENROUTER_API_KEY" in error:
-                msg += "\n\nThe key is not set in this app's environment — launch the tool from a shell that has it."
         QMessageBox.information(self, "Run AI complete", msg)
         self.refresh_data()
