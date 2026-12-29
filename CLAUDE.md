@@ -367,6 +367,7 @@ under the heading; the tag-time agent removes those notes once the feature ships
 | `test_discord.py` | 32 | `discord_alerts` — webhooks, embeds (mocked) |
 | `test_image_output.py` | 18 | `processor` — overlays, stretch, output formats |
 | `test_output_crop.py` | 59 | `output_crop` — box normalisation/clamping/evenness, centring, fit-to-circle, proportional rescale across frame sizes, PIL crop, metadata round-trip, DEFAULT_CONFIG integration |
+| `test_logger_test_isolation.py` | 6 | `tests/conftest.py` + `utils_paths.get_log_dir` — the suite's `app_logger` file sits under pytest's temp root and never the real `<app-data>/logs` (`PFRSENTINEL_LOG_DIR` set before `services` is imported, then moved by a session fixture), a logged line lands there, the override moves only the log directory, `AppLogger.use_log_directory` reopens the file in the new place |
 | `test_settings.py` | 11 | `config` — JSON save/load, merge, defaults |
 | `test_webserver.py` | 13 | `web_output` — HTTP server, ETag, status JSON (`requires_network`) |
 | `test_ml_classifiers.py` | 6 | `ml.roof_classifier` / `ml.sky_classifier` + the dev-only `ui/controllers/ml_prediction.py` loader — ONNX load + inference smoke tests (`requires_ml_models`) |

@@ -230,7 +230,8 @@ def test_calibration_paths_live_in_app_data_dir(linux_dirs):
     )
 
 
-def test_log_dir_is_lowercase_logs(linux_dirs):
+def test_log_dir_is_lowercase_logs(linux_dirs, monkeypatch):
+    monkeypatch.delenv(utils_paths.LOG_DIR_ENV, raising=False)
     log_dir = utils_paths.get_log_dir()
 
     assert os.path.basename(log_dir) == 'logs'

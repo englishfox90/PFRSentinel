@@ -70,6 +70,7 @@ def _isolate_app_data(tmp_path, monkeypatch):
     """Point the app data root at tmp_path and return its logs child."""
     log_dir = tmp_path / "logs"
     log_dir.mkdir()
+    monkeypatch.delenv(utils_paths.LOG_DIR_ENV, raising=False)
     monkeypatch.setattr(utils_paths, 'get_app_data_dir', lambda: str(tmp_path))
     return log_dir
 
@@ -256,6 +257,7 @@ class TestLogDirectoryResolution:
         for var in ('HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA',
                     'XDG_DATA_HOME', 'XDG_CONFIG_HOME'):
             monkeypatch.setenv(var, str(tmp_path))
+        monkeypatch.delenv(utils_paths.LOG_DIR_ENV, raising=False)
 
         log_dir = Path(utils_paths.get_log_dir())
 
