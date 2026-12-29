@@ -2,7 +2,7 @@
 
 PFR Sentinel is a dual-mode astrophotography monitoring app built for 24/7 unattended observatory use. It either (1) watches a directory for new images written by another capture program (e.g. NINA), or (2) captures directly from a camera — a ZWO ASI over USB, or any ASCOM Alpaca camera on the network. Either way, it adds configurable metadata + weather overlays and pushes the result to multiple output sinks simultaneously (file, web, Discord).
 
-Stack: Python 3.13, PySide6 6.11.2 (pinned) + qfluentwidgets (`PySide6-Fluent-Widgets` ≥ 1.11.3; Windows 11 Fluent Design), Pillow, OpenCV, watchdog, ONNX runtime for ML inference. Packaged as a Windows installer via PyInstaller + Inno Setup.
+Stack: Python 3.13, PySide6 6.11.3 (pinned) + qfluentwidgets (`PySide6-Fluent-Widgets` ≥ 1.11.3; Windows 11 Fluent Design), Pillow, OpenCV, watchdog, ONNX runtime for ML inference. Packaged as a Windows installer via PyInstaller + Inno Setup.
 
 ## Capture modes
 
